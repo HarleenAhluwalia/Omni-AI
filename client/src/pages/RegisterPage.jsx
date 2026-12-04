@@ -1,7 +1,7 @@
 // same file in client-integration/src/pages/RegisterPage.jsx
 import React, { useState } from "react";
 import { useAuth } from "../context/AuthContext";
-import "./Login.css";
+import AuthLayout from "./AuthLayout";
 
 export default function RegisterPage({ onSuccess, onBackToLogin }) {
   const { register, error } = useAuth();
@@ -21,39 +21,45 @@ export default function RegisterPage({ onSuccess, onBackToLogin }) {
   }
 
   return (
-    <div className="login-page">
+    <AuthLayout>
       <form className="login-container" onSubmit={handleSubmit}>
-        <h1 className="logo">Omni AI</h1>
-        <h2>Create Account</h2>
+        <h2>Create your account</h2>
+        <p className="auth-subtitle">Start planning in under a minute.</p>
         {error && (
           <p className="error-message" role="alert">
             {error}
           </p>
         )}
+        <label className="field-label" htmlFor="register-name">Name</label>
         <input
+          id="register-name"
           className="login-input"
-          aria-label="Name"
-          placeholder="Name"
+          placeholder="Your name"
           value={name}
           onChange={(e) => setName(e.target.value)}
+          autoComplete="name"
           required
         />
+        <label className="field-label" htmlFor="register-email">Email</label>
         <input
+          id="register-email"
           className="login-input"
-          aria-label="Email"
-          placeholder="Email"
+          placeholder="you@school.edu"
           type="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
+          autoComplete="email"
           required
         />
+        <label className="field-label" htmlFor="register-password">Password</label>
         <input
+          id="register-password"
           className="login-input"
-          aria-label="Password"
-          placeholder="Password (at least 8 characters)"
+          placeholder="At least 8 characters"
           type="password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
+          autoComplete="new-password"
           minLength={8}
           required
         />
@@ -61,11 +67,14 @@ export default function RegisterPage({ onSuccess, onBackToLogin }) {
           {submitting ? "Creating account..." : "Sign Up"}
         </button>
         {onBackToLogin && (
-          <button type="button" className="link-button" onClick={onBackToLogin}>
-            Back to login
-          </button>
+          <p className="auth-switch">
+            Already have an account?{" "}
+            <button type="button" className="link-button" onClick={onBackToLogin}>
+              Log in
+            </button>
+          </p>
         )}
       </form>
-    </div>
+    </AuthLayout>
   );
 }
