@@ -23,18 +23,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-// --- Mirrors CalendarView.jsx's isToday (fixed: CAL-DEFECT-001) ---
-// Uses UTC getters: due_date is date-only and always written end-of-day
-// UTC by the backend, so "today" must use the same UTC-day convention
-// Daily/Weekly Summary already use, not the viewer's local day.
+// --- Mirrors CalendarView.jsx's isToday ---
+// Highlights the viewer's local day. (CAL-DEFECT-001 first moved this to UTC,
+// which highlighted tomorrow every evening for users behind UTC; all-day
+// due dates stay UTC days in getTasksForDay below.)
 function isToday(day, month, year, today) {
   if (!day) {
     return false;
   }
   return (
-    day === today.getUTCDate() &&
-    month === today.getUTCMonth() &&
-    year === today.getUTCFullYear()
+    day === today.getDate() &&
+    month === today.getMonth() &&
+    year === today.getFullYear()
   );
 }
 
@@ -271,7 +271,7 @@ const localOffsetMinutes = new Date().getTimezoneOffset();
 const offsetIsNonZero = localOffsetMinutes !== 0;
 
 (offsetIsNonZero ? test : test.skip)(
-  "CAL-AUTO-008 (CAL-DEFECT-001): isToday disagrees with UTC-based 'today' near a UTC day boundary",
+  "CAL-AUTO-008: isToday highlights the local day near a UTC day boundary",
   () => {
     const nowReal = new Date();
     const utcMidnightToday = Date.UTC(
@@ -295,11 +295,10 @@ const offsetIsNonZero = localOffsetMinutes !== 0;
       "test construction error: probe does not straddle a day boundary for this runner's offset"
     );
 
-    // What the grid *should* show as "today" if it used the same
-    // UTC-day convention as the rest of the app (Daily/Weekly Summary):
-    const expectedUtcDay = probe.getUTCDate();
-    const expectedUtcMonth = probe.getUTCMonth();
-    const expectedUtcYear = probe.getUTCFullYear();
+    // The grid should show the viewer's local day as "today", not the UTC day:
+    const expectedUtcDay = probe.getDate();
+    const expectedUtcMonth = probe.getMonth();
+    const expectedUtcYear = probe.getFullYear();
 
     // What CalendarView.jsx's current (local-time) isToday() actually
     // reports for that same expected-"today" cell:
@@ -313,9 +312,8 @@ const offsetIsNonZero = localOffsetMinutes !== 0;
     assert.equal(
       actuallyFlaggedAsToday,
       true,
-      "REGRESSION: isToday() should agree with the app's own UTC-day " +
-        "convention (CAL-DEFECT-001 was fixed to use UTC getters) - if this " +
-        "fails, the fix was reverted or weakened."
+      "REGRESSION: isToday() should highlight the viewer's local day, " +
+        "not the UTC day (otherwise it shows tomorrow every evening)."
     );
   }
 );

@@ -149,6 +149,7 @@ describe("Sprint 5 — AI Controller Response Handling", () => {
       data: {
         response: "Complete the assignment due first.",
         schedules: [],
+        created_tasks: [],
       },
     });
   });

@@ -55,6 +55,19 @@ const UserRepository = {
     return user;
   },
 
+  update(id, changes) {
+    const users = readAll();
+    const index = users.findIndex((u) => u.id === id);
+    if (index === -1) return null;
+    users[index] = { ...users[index], ...changes };
+    writeAll(users);
+    return users[index];
+  },
+
+  remove(id) {
+    writeAll(readAll().filter((u) => u.id !== id));
+  },
+
   // Test/dev helper — not used in production routes.
   _reset() {
     writeAll([]);

@@ -1,4 +1,5 @@
 import "./Login.css";
+import OmniSprite from "./OmniSprite";
 
 const FEATURES = [
   ["AI study plans", "Claude builds study blocks around your real deadlines."],
@@ -12,6 +13,9 @@ export default function AuthLayout({ children }) {
     <div className="login-page">
       <aside className="auth-brand">
         <p className="auth-logo">
+          <span className="auth-logo-mark">
+            <OmniSprite size={34} />
+          </span>
           Omni <span>AI</span>
         </p>
         <div className="auth-pitch">

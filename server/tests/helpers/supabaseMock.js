@@ -179,6 +179,13 @@ function createMockSupabase() {
       // uses upsert() (no .select()/.single() afterwards).
       then(resolve, reject) {
 
+        // A delete awaited directly removes every matching row, like PostgREST.
+        if (mode === "delete") {
+          const removed = store[table].filter((row) => matchFilters(row, filters));
+          store[table] = store[table].filter((row) => !matchFilters(row, filters));
+          return Promise.resolve({ data: removed, error: null }).then(resolve, reject);
+        }
+
         // Handle insertions that are awaited directly without .single().
         if (mode === "insert") {
           const rows = Array.isArray(insertRows)

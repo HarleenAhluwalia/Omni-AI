@@ -212,6 +212,10 @@ async function login(req, res) {
       );
     }
 
+    if (user.frozenAt) {
+      user = UserRepository.update(user.id, { frozenAt: null });
+    }
+
     return res.status(200).json({
       token: signToken(user),
       user: toPublicUser(user)
@@ -301,6 +305,10 @@ async function login(req, res) {
           "Account ID mismatch. Please contact the team."
         ]
       });
+    }
+
+    if (user.frozenAt) {
+      user = UserRepository.update(user.id, { frozenAt: null });
     }
 
     return res.status(200).json({
@@ -440,6 +448,13 @@ async function me(req, res) {
   if (!user) {
     return res.status(404).json({
       error: "User not found."
+    });
+  }
+
+  // a frozen account's old sessions stop working until it logs in again
+  if (user.frozenAt) {
+    return res.status(403).json({
+      error: "This account is frozen. Log in to reactivate it."
     });
   }
 

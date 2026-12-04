@@ -63,6 +63,74 @@ Schedule-generation rules:
 - Return concise explanations.
 `;
 
+// Claude calls this to put something on the student's calendar. The controller
+// validates and saves it; the schema here only shapes what Claude sends.
+const ADD_TASK_TOOL = {
+  name: "add_task",
+  description:
+    "Add a task, study session or event to the student's Omni AI calendar. " +
+    "Use it only when the student asks to add, schedule, book or put something " +
+    "on a day or time. Call it once per item. If the day, or what to add, is " +
+    "unclear, ask the student instead of guessing.",
+  input_schema: {
+    type: "object",
+    properties: {
+      title: {
+        type: "string",
+        description:
+          "Short, clean title in Title Case with spelling fixed, e.g. " +
+          "\"Study for CPSC 481 Midterm\". No dates or times in the title.",
+      },
+      date: {
+        type: "string",
+        description:
+          "Day in YYYY-MM-DD, resolved from today's date in the student's time zone.",
+      },
+      start_time: {
+        type: "string",
+        description: "Start time as 24-hour HH:MM. Omit for an all-day item.",
+      },
+      end_time: {
+        type: "string",
+        description:
+          "End time as 24-hour HH:MM. Omit if the student gave no end; " +
+          "the app then uses the estimated effort, or one hour.",
+      },
+      description: {
+        type: "string",
+        description: "Any extra details the student gave, in clean sentences.",
+      },
+      priority: { type: "string", enum: ["low", "medium", "high"] },
+      task_type: {
+        type: "string",
+        enum: ["assignment", "exam", "project", "study", "event"],
+        description:
+          "assignment = something the student turns in (homework, essay, lab); " +
+          "exam = a test, quiz or final; project = longer project work with nothing " +
+          "due that day; study = a study session; event = anything else.",
+      },
+      estimated_effort_minutes: { type: "integer" },
+    },
+    required: ["title", "date"],
+    additionalProperties: false,
+  },
+};
+
+const MAX_TOOL_ROUNDS = 5;
+
+// "Thursday, December 3, 2026 at 5:15 PM" in the student's zone
+function describeNow(timeZone, now = new Date()) {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    weekday: "long",
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(now);
+}
+
 function buildTaskContext(tasks) {
   if (!tasks.length) {
     return "The user currently has no incomplete tasks.";
@@ -105,11 +173,15 @@ Available Time: ${
     .join("\n");
 }
 
+// options.timeZone: the student's IANA zone (default UTC)
+// options.addTask(input): saves a task and returns a short result for Claude;
+//   when given, chat mode can add tasks to the calendar.
 async function askAI(
   userMessage,
   tasks,
   availableMinutes,
-  responseMode = "text"
+  responseMode = "text",
+  options = {}
 ) {
   if (!["text", "schedule"].includes(responseMode)) {
     throw new Error("Invalid response mode.");
@@ -144,13 +216,33 @@ Rules:
 - If no task should be scheduled, return an empty array.
 `
       : `
-Return a concise, helpful natural-language response.
-Write plain text only: no Markdown, no asterisks, no # headings.
-The chat window shows your reply exactly as written, so symbols
-would appear literally. Use short paragraphs, and start a line
-with "- " for a list.
+Return a concise, helpful natural-language response that is easy to skim.
+The chat window renders this small Markdown subset, and nothing else:
+- **bold** for task names, dates, times and the key takeaway
+- "### " short headings, only when the answer has two or more sections
+- "- " bullet points for lists, "1. " for ordered steps or rankings
+Start with a one-sentence answer, then the details. Keep paragraphs short.
+No tables, links, images, code blocks or nested lists.
 Do not include chain-of-thought.
 `;
+
+  const timeZone = options.timeZone || "UTC";
+  const canAddTasks =
+    responseMode === "text" && typeof options.addTask === "function";
+
+  const calendarInstruction = canAddTasks
+    ? `
+Adding to the calendar:
+- When the student asks to add, schedule or put something on their calendar,
+  call add_task once per item, then confirm in one or two sentences what you
+  added, with the day and time written out (e.g. "Friday, December 18, 3:00-4:00 PM").
+- Resolve words like "today", "tomorrow" or "next Friday" from the current date above.
+- Fix spelling and capitalization in titles; keep them short.
+- If something with the same title is already due that day, do not add it again; say so.
+- If add_task returns an error, tell the student plainly what to change.
+- Never say something was added unless add_task succeeded.
+`
+    : "";
 
 
   const client = new Anthropic({
@@ -161,7 +253,8 @@ Do not include chain-of-thought.
 
   const isSchedule = responseMode === "schedule";
 
-  const response = await client.beta.messages.create({
+  const messages = [{ role: "user", content: userMessage }];
+  const request = {
     model: CLAUDE_MODEL,
     max_tokens: 16000,
     // chat stays quick; scheduling gets a bit more reasoning
@@ -179,6 +272,10 @@ Do not include chain-of-thought.
 ${SYSTEM_PROMPT}
 
 ${formatInstruction}
+${calendarInstruction}
+Current date and time for the student: ${describeNow(timeZone)} (${timeZone}).
+Task due dates above are stored in UTC. When you mention a date or time, write it
+in the student's time zone (e.g. "Friday, Dec 4 at 5:00 PM"); never show UTC or ISO timestamps.
 
 Current Omni AI Task Information
 
@@ -187,15 +284,48 @@ Available Study Time: ${availableMinutes} minutes
 ${taskContext}
 `,
 
-    messages: [
-      {
-        role: "user",
-        content: userMessage,
-      },
-    ],
-  });
+    messages,
+    ...(canAddTasks ? { tools: [ADD_TASK_TOOL] } : {}),
+  };
 
+  let response = await client.beta.messages.create(request);
   console.log("Claude API token usage:", response.usage);
+
+  // Claude may ask to add tasks; run each one and hand the results back.
+  for (
+    let round = 0;
+    canAddTasks && response.stop_reason === "tool_use" && round < MAX_TOOL_ROUNDS;
+    round += 1
+  ) {
+    const toolResults = [];
+
+    for (const block of response.content) {
+      if (block.type !== "tool_use") continue;
+
+      let result;
+      try {
+        result =
+          block.name === ADD_TASK_TOOL.name
+            ? await options.addTask(block.input)
+            : { ok: false, error: `Unknown tool ${block.name}.` };
+      } catch {
+        result = { ok: false, error: "The task could not be saved." };
+      }
+
+      toolResults.push({
+        type: "tool_result",
+        tool_use_id: block.id,
+        content: JSON.stringify(result),
+        ...(result.ok ? {} : { is_error: true }),
+      });
+    }
+
+    messages.push({ role: "assistant", content: response.content });
+    messages.push({ role: "user", content: toolResults });
+
+    response = await client.beta.messages.create(request);
+    console.log("Claude API token usage:", response.usage);
+  }
 
   if (response.stop_reason === "refusal") {
     throw new Error("Claude declined this request.");
@@ -245,4 +375,5 @@ ${taskContext}
 
 module.exports = {
   askAI,
+  ADD_TASK_TOOL,
 };

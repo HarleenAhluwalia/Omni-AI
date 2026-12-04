@@ -53,13 +53,26 @@
 }
 
 .auth-logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   margin: 0;
   font-size: 26px;
   font-weight: 700;
   letter-spacing: -0.5px;
 }
 
-.auth-logo span {
+.auth-logo-mark {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 6px 18px rgba(29, 27, 46, 0.18);
+}
+
+.auth-logo > span:last-child {
   padding: 2px 8px;
   margin-left: 2px;
   border-radius: 8px;
