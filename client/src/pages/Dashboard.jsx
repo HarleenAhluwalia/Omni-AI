@@ -63,7 +63,7 @@ const CHAT_SUGGESTIONS = [
 ];
 
 function Dashboard() {
-  const { user, logout } = useAuth();
+  const { user, token, logout } = useAuth();
 
   const [activeView, setActiveView] = useState("dashboard");
   const [showAddTask, setShowAddTask] = useState(false);
@@ -302,7 +302,6 @@ function Dashboard() {
     setChatLoading(true);
 
     try {
-      const token = localStorage.getItem("omni_ai_token");
 
       if (!token) {
         throw new Error(

@@ -22,11 +22,11 @@ export async function registerUser({ name, email, password }) {
   return handleResponse(res);
 }
 
-export async function loginUser({ email, password }) {
+export async function loginUser({ email, password, rememberMe = true }) {
   const res = await fetch(`${API_BASE_URL}/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ email, password, remember_me: rememberMe }),
   });
   return handleResponse(res);
 }

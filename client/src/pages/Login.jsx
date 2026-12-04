@@ -16,6 +16,7 @@ function Login({ onRegister }) {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [rememberMe, setRememberMe] = useState(true);
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
 
@@ -110,7 +111,7 @@ function Login({ onRegister }) {
 
     try {
       setLoading(true);
-      await login(email.trim(), password);
+      await login(email.trim(), password, rememberMe);
     } catch (err) {
       setErrorMessage(err.message || "Login failed.");
     } finally {
@@ -323,6 +324,15 @@ function Login({ onRegister }) {
                 onChange={(event) => setPassword(event.target.value)}
                 autoComplete="current-password"
               />
+
+              <label className="remember-me">
+                <input
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(event) => setRememberMe(event.target.checked)}
+                />
+                Remember me for 30 days
+              </label>
 
               <button
                 type="submit"

@@ -179,7 +179,7 @@ async function login(req, res) {
     return res.status(400).json({ errors });
   }
 
-  const { email, password } = req.body;
+  const { email, password, remember_me } = req.body;
   const normalizedEmail = email.trim().toLowerCase();
 
   let user = UserRepository.findByEmail(normalizedEmail);
@@ -217,7 +217,7 @@ async function login(req, res) {
     }
 
     return res.status(200).json({
-      token: signToken(user),
+      token: signToken(user, { remember: remember_me === true }),
       user: toPublicUser(user)
     });
   }
@@ -312,7 +312,7 @@ async function login(req, res) {
     }
 
     return res.status(200).json({
-      token: signToken(user),
+      token: signToken(user, { remember: remember_me === true }),
       user: toPublicUser(user)
     });
 
