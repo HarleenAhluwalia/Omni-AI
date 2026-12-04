@@ -91,7 +91,11 @@ function TaskList({
     [tasks, currentPage]
   );
 
-  const handleDelete = async (taskId) => {
+  const handleDelete = async (task) => {
+    // SCRUM-192: deleting can't be undone, so ask first (the To-Do List page already does)
+    if (!window.confirm(`Delete "${task.title}"? This can't be undone.`)) return;
+    const taskId = task.id;
+
     try {
       const response = await fetch(
         `${import.meta.env.VITE_API_URL}/tasks/${taskId}`,
@@ -284,7 +288,7 @@ function TaskList({
                 type="button"
                 className="task-delete-button"
                 onClick={() =>
-                  handleDelete(task.id)
+                  handleDelete(task)
                 }
               >
                 Delete

@@ -34,12 +34,14 @@ const response = (data, ok = true) => ({
 
 beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn());
+  // deleting asks for confirmation; tests answer "OK" unless they say otherwise
+  vi.spyOn(window, "confirm").mockReturnValue(true);
 });
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
-  vi.clearAllMocks();
+  vi.restoreAllMocks();
 });
 
 describe("SCRUM-383: interactive Task Form", () => {
@@ -195,6 +197,23 @@ describe("SCRUM-383: interactive Task List CRUD", () => {
       expect.stringMatching(/\/tasks\/task-1$/),
       expect.objectContaining({ method: "DELETE" })
     );
+  });
+
+  it("keeps the task when the delete confirmation is cancelled", async () => {
+    window.confirm.mockReturnValue(false);
+    fetch.mockResolvedValueOnce(response({ data: [task] }));
+
+    mount();
+
+    await screen.findByText("Study for midterm");
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Delete" })
+    );
+
+    expect(window.confirm).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Study for midterm")).toBeTruthy();
+    expect(fetch).toHaveBeenCalledTimes(1); // only the initial load, no DELETE
   });
 
   it("marks a task completed using PUT", async () => {
