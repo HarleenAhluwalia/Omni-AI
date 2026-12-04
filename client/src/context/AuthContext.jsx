@@ -56,9 +56,13 @@ export function AuthProvider({ children }) {
           err
         );
 
-        localStorage.removeItem(TOKEN_STORAGE_KEY);
+        // only a rejected token ends the session; if the backend is just unreachable
+        // (restarting, offline), keep the token so a reload logs the user straight back in
+        if (err.status === 401 || err.status === 403) {
+          localStorage.removeItem(TOKEN_STORAGE_KEY);
+          setToken(null);
+        }
 
-        setToken(null);
         setUser(null);
       })
       .finally(() => {

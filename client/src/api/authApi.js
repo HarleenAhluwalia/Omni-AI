@@ -1,11 +1,14 @@
 // same file in client-integration/src/api/authApi.js
-const API_BASE_URL = import.meta.env.REACT_APP_API_URL || "http://localhost:4000/api";
+// Vite only exposes VITE_ variables; REACT_APP_API_URL was never loaded, so deployed builds still called localhost
+const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:4000/api";
 
 async function handleResponse(res) {
   const data = await res.json();
   if (!res.ok) {
     const message = (data.errors && data.errors.join(" ")) || data.error || "Request failed.";
-    throw new Error(message);
+    const error = new Error(message);
+    error.status = res.status; // lets callers tell an invalid session (401) from a server that's down
+    throw error;
   }
   return data;
 }

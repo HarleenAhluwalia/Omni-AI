@@ -145,6 +145,10 @@ Rules:
 `
       : `
 Return a concise, helpful natural-language response.
+Write plain text only: no Markdown, no asterisks, no # headings.
+The chat window shows your reply exactly as written, so symbols
+would appear literally. Use short paragraphs, and start a line
+with "- " for a list.
 Do not include chain-of-thought.
 `;
 
