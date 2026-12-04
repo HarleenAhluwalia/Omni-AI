@@ -11,15 +11,16 @@ const NON_NEGATIVE_DECIMAL_PATTERN = /^\d*\.?\d*$/;
 // Date accessors (not a raw slice of the UTC ISO string) keeps this in sync
 // with how the rest of the app displays due dates, and avoids showing a
 // day that's off by one for timezones behind UTC.
-const toDateInputValue = (isoString) => {
+const toDateInputValue = (isoString, utcDay = false) => {
   if (!isoString) {
     return "";
   }
 
+  // all-day due dates are a UTC day (see the submit handler); timestamps use the local day
   const date = new Date(isoString);
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
+  const year = utcDay ? date.getUTCFullYear() : date.getFullYear();
+  const month = String((utcDay ? date.getUTCMonth() : date.getMonth()) + 1).padStart(2, "0");
+  const day = String(utcDay ? date.getUTCDate() : date.getDate()).padStart(2, "0");
 
   return `${year}-${month}-${day}`;
 };
@@ -33,7 +34,7 @@ function AddTask({ task = null, onTaskSaved }) {
 
   const [title, setTitle] = useState(task?.title ?? "");
   const [description, setDescription] = useState(task?.description ?? "");
-  const [dueDate, setDueDate] = useState(toDateInputValue(task?.due_date));
+  const [dueDate, setDueDate] = useState(toDateInputValue(task?.due_date, !task?.has_due_time));
   const [allDay, setAllDay] = useState(
     !task?.has_due_time
   );
@@ -171,7 +172,10 @@ function AddTask({ task = null, onTaskSaved }) {
     // Convert the selected local dates and times into timestamps.
     const dueTimestamp = dueDate
       ? new Date(
-        `${dueDate}T${allDay ? "23:59:59" : `${dueTime}:00`}`
+        // all-day due dates are stored as end of day UTC, the convention the
+        // backend summaries, Calendar and To-Do List read (a local end of day
+        // lands on the next UTC day for anyone west of UTC)
+        allDay ? `${dueDate}T23:59:59Z` : `${dueDate}T${dueTime}:00`
       )
       : null;
 

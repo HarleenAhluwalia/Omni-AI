@@ -245,7 +245,7 @@ function TaskList({
                   {task.due_date
                     ? new Date(
                         task.due_date
-                      ).toLocaleDateString()
+                      ).toLocaleDateString(undefined, task.has_due_time ? {} : { timeZone: "UTC" })
                     : "No deadline"}
                 </span>
 
