@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import AddTask from "./AddTask";
 import TaskList from "./TaskList";
@@ -12,9 +12,16 @@ import CanvasIntegration from "./CanvasIntegration";
 
 import { useAuth } from "../context/AuthContext";
 import "./Dashboard.css";
+import "./AppUI.css";
 import { applyTheme, getInitialTheme, saveTheme } from "../theme.js";
 
 const ADD_TASK_MODAL_ANIMATION_MS = 180;
+
+const CHAT_SUGGESTIONS = [
+  ["What should I work on first?", "text"],
+  ["Which deadlines are coming up this week?", "text"],
+  ["Plan my next study session.", "schedule"],
+];
 
 function Dashboard() {
   const { user, logout } = useAuth();
@@ -39,6 +46,8 @@ function Dashboard() {
   ]);
 
   const [chatLoading, setChatLoading] = useState(false);
+  const chatScrollRef = useRef(null);
+  const chatInputRef = useRef(null);
   const [chatError, setChatError] = useState("");
 
   const [theme, setTheme] = useState(getInitialTheme);
@@ -46,6 +55,12 @@ function Dashboard() {
   useEffect(() => {
     applyTheme(theme);
   }, [theme]);
+
+  // keep the newest chat message in view
+  useEffect(() => {
+    const box = chatScrollRef.current;
+    if (box) box.scrollTop = box.scrollHeight;
+  }, [chatMessages, chatLoading]);
 
   // only an explicit toggle is saved; until then the app keeps following the computer's setting
   const toggleTheme = () => {
@@ -302,8 +317,18 @@ function Dashboard() {
   // Shared AI Chat interface
   // Works on Dashboard and the dedicated AI Chat page.
   const renderAiChat = () => (
-    <aside className="ai-chat-card">
-      <div className="chat-messages">
+    <aside className="ai-chat-card" aria-label="Omni AI assistant">
+      <header className="chat-header">
+        <div className="ai-avatar" aria-hidden="true">✦</div>
+        <div>
+          <h2 className="chat-title">Omni AI</h2>
+          <p className="chat-subtitle">
+            Claude Sonnet · knows your saved tasks
+          </p>
+        </div>
+      </header>
+
+      <div className="chat-messages" ref={chatScrollRef} aria-live="polite">
         {chatMessages.map((message, index) => (
           <div
             key={`${message.role}-${index}`}
@@ -314,7 +339,7 @@ function Dashboard() {
             }
           >
             {message.role === "assistant" && (
-              <div className="ai-avatar">AI</div>
+              <div className="ai-avatar" aria-hidden="true">✦</div>
             )}
 
             <div className="chat-bubble">
@@ -362,7 +387,7 @@ function Dashboard() {
             </div>
 
             {message.role === "user" && (
-              <div className="user-chat-avatar">
+              <div className="user-chat-avatar" aria-hidden="true">
                 {(user?.name || user?.email || "U")
                   .charAt(0)
                   .toUpperCase()}
@@ -371,12 +396,32 @@ function Dashboard() {
           </div>
         ))}
 
+        {chatMessages.length === 1 && !chatLoading && (
+          <div className="chat-suggestions">
+            {CHAT_SUGGESTIONS.map(([label, mode]) => (
+              <button
+                type="button"
+                key={label}
+                className="chat-chip"
+                onClick={() => {
+                  setChatResponseMode(mode);
+                  setChatInput(label);
+                  chatInputRef.current?.focus();
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+
         {chatLoading && (
           <div className="chat-message">
-            <div className="ai-avatar">AI</div>
+            <div className="ai-avatar" aria-hidden="true">✦</div>
 
-            <div className="chat-bubble">
-              <p>Omni AI is thinking...</p>
+            <div className="chat-bubble chat-typing">
+              <span className="sr-only">Omni AI is thinking...</span>
+              <i /><i /><i />
             </div>
           </div>
         )}
@@ -393,43 +438,55 @@ function Dashboard() {
         onSubmit={handleSendChatMessage}
       >
         <div className="chat-time-row">
-          <label htmlFor="available-minutes">
-            Available time
-          </label>
-
-          <input
-            id="available-minutes"
-            type="number"
-            min="0"
-            value={availableMinutes}
-            onChange={(e) =>
-              setAvailableMinutes(e.target.value)
-            }
-          />
-
-          <span>minutes</span>
-
-          <select
-            value={chatResponseMode}
-            onChange={(e) =>
-              setChatResponseMode(e.target.value)
-            }
-            disabled={chatLoading}
+          <div
+            className="chat-mode-toggle"
+            role="group"
             aria-label="AI response mode"
           >
-            <option value="text">Chat</option>
-            <option value="schedule">Schedule</option>
-          </select>
+            {[
+              ["text", "Chat"],
+              ["schedule", "Schedule"],
+            ].map(([mode, label]) => (
+              <button
+                type="button"
+                key={mode}
+                aria-pressed={chatResponseMode === mode}
+                onClick={() => setChatResponseMode(mode)}
+                disabled={chatLoading}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <label className="chat-time" htmlFor="available-minutes">
+            Available
+            <input
+              id="available-minutes"
+              type="number"
+              min="0"
+              value={availableMinutes}
+              onChange={(e) =>
+                setAvailableMinutes(e.target.value)
+              }
+            />
+            min
+          </label>
         </div>
 
         <div className="chat-input-row">
           <input
+            ref={chatInputRef}
             type="text"
             value={chatInput}
             onChange={(e) =>
               setChatInput(e.target.value)
             }
-            placeholder="Ask Omni AI..."
+            placeholder={
+              chatResponseMode === "schedule"
+                ? "Describe what you want scheduled..."
+                : "Ask Omni AI about your tasks..."
+            }
             disabled={chatLoading}
             aria-label="AI Chat message"
           />
@@ -447,7 +504,7 @@ function Dashboard() {
 
   return (
     <div
-      className={`dashboard-page ${
+      className={`dashboard-page app-ui ${
         theme === "dark" ? "dark-mode" : ""
       }`}
     >
