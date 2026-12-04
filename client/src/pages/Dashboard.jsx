@@ -12,6 +12,7 @@ import CanvasIntegration from "./CanvasIntegration";
 
 import { useAuth } from "../context/AuthContext";
 import "./Dashboard.css";
+import { applyTheme, getInitialTheme, saveTheme } from "../theme.js";
 
 const ADD_TASK_MODAL_ANIMATION_MS = 180;
 
@@ -40,18 +41,17 @@ function Dashboard() {
   const [chatLoading, setChatLoading] = useState(false);
   const [chatError, setChatError] = useState("");
 
-  const [theme, setTheme] = useState(() => {
-    return localStorage.getItem("omni-theme") || "light";
-  });
+  const [theme, setTheme] = useState(getInitialTheme);
 
   useEffect(() => {
-    localStorage.setItem("omni-theme", theme);
+    applyTheme(theme);
   }, [theme]);
 
+  // only an explicit toggle is saved; until then the app keeps following the computer's setting
   const toggleTheme = () => {
-    setTheme((currentTheme) =>
-      currentTheme === "light" ? "dark" : "light"
-    );
+    const next = theme === "light" ? "dark" : "light";
+    saveTheme(next);
+    setTheme(next);
   };
 
   const today = new Date();

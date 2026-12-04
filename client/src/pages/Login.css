@@ -117,3 +117,43 @@
   opacity: 0.65;
   cursor: not-allowed;
 }
+
+/* dark mode for the login, register and password reset screens */
+:root[data-theme="dark"] .login-page {
+  background: #16171d;
+  color: #e5e7eb;
+}
+
+:root[data-theme="dark"] .login-container h2,
+:root[data-theme="dark"] .logo {
+  color: #f3f4f6;
+}
+
+:root[data-theme="dark"] .login-input,
+:root[data-theme="dark"] .login-button,
+:root[data-theme="dark"] .social-button {
+  border-color: #6b7280;
+}
+
+:root[data-theme="dark"] .social-button {
+  background: #2e303a;
+  color: #f3f4f6;
+}
+
+:root[data-theme="dark"] .link {
+  color: #e5e7eb;
+}
+
+:root[data-theme="dark"] .link-button {
+  color: #a5b4fc;
+}
+
+:root[data-theme="dark"] .error-message {
+  color: #f87171;
+}
+
+:root[data-theme="dark"] .success-message {
+  color: #86efac;
+  background-color: #052e16;
+  border-color: #166534;
+}
