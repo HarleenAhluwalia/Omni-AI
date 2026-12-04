@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useAuth } from "../context/AuthContext";
+import { TASK_TYPES, taskTypeOf } from "../utils/taskTypes.js";
 
 // Only allow digits (and, for point value, a single decimal point) to be
 // typed into the numeric fields so a negative number can never enter state.
@@ -11,34 +12,38 @@ const NON_NEGATIVE_DECIMAL_PATTERN = /^\d*\.?\d*$/;
 // Date accessors (not a raw slice of the UTC ISO string) keeps this in sync
 // with how the rest of the app displays due dates, and avoids showing a
 // day that's off by one for timezones behind UTC.
-const toDateInputValue = (isoString) => {
+const toDateInputValue = (isoString, utcDay = false) => {
   if (!isoString) {
     return "";
   }
 
+  // all-day due dates are a UTC day (see the submit handler); timestamps use the local day
   const date = new Date(isoString);
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
+  const year = utcDay ? date.getUTCFullYear() : date.getFullYear();
+  const month = String((utcDay ? date.getUTCMonth() : date.getMonth()) + 1).padStart(2, "0");
+  const day = String(utcDay ? date.getUTCDate() : date.getDate()).padStart(2, "0");
 
   return `${year}-${month}-${day}`;
 };
 
 // Passing `task` switches this form into edit mode: fields are pre-filled
 // from it and submitting PUTs to that task instead of POSTing a new one.
-function AddTask({ task = null, onTaskSaved }) {
+function AddTask({ task = null, initialDate = "", onTaskSaved }) {
   const { token } = useAuth();
 
   const isEditMode = Boolean(task);
 
   const [title, setTitle] = useState(task?.title ?? "");
   const [description, setDescription] = useState(task?.description ?? "");
-  const [dueDate, setDueDate] = useState(toDateInputValue(task?.due_date));
+  const [dueDate, setDueDate] = useState(
+    task ? toDateInputValue(task.due_date, !task.has_due_time) : initialDate
+  );
   const [allDay, setAllDay] = useState(
     !task?.has_due_time
   );
+  // a day picked on the calendar starts and ends that day until the user changes it
   const [startDate, setStartDate] = useState(
-    toDateInputValue(task?.start_time)
+    task ? toDateInputValue(task.start_time) : initialDate
   );
   const [startTime, setStartTime] = useState(
     task?.has_due_time && task?.start_time
@@ -51,6 +56,7 @@ function AddTask({ task = null, onTaskSaved }) {
       : ""
   );
   const [priority, setPriority] = useState(task?.priority ?? "medium");
+  const [taskType, setTaskType] = useState(taskTypeOf(task));
   const [pointValue, setPointValue] = useState(
     task?.point_value != null ? String(task.point_value) : ""
   );
@@ -86,6 +92,7 @@ function AddTask({ task = null, onTaskSaved }) {
     setDueTime("");
     setAllDay(true);
     setPriority("medium");
+    setTaskType("assignment");
     setPointValue("");
     setEstimatedEffort("");
   };
@@ -171,7 +178,10 @@ function AddTask({ task = null, onTaskSaved }) {
     // Convert the selected local dates and times into timestamps.
     const dueTimestamp = dueDate
       ? new Date(
-        `${dueDate}T${allDay ? "23:59:59" : `${dueTime}:00`}`
+        // all-day due dates are stored as end of day UTC, the convention the
+        // backend summaries, Calendar and To-Do List read (a local end of day
+        // lands on the next UTC day for anyone west of UTC)
+        allDay ? `${dueDate}T23:59:59Z` : `${dueDate}T${dueTime}:00`
       )
       : null;
 
@@ -219,6 +229,7 @@ function AddTask({ task = null, onTaskSaved }) {
         ? startTimestamp.toISOString()
         : null,
       priority,
+      task_type: taskType,
       point_value: pointValue === "" ? null : Number(pointValue),
       estimated_effort_minutes:
         estimatedEffort === ""
@@ -312,6 +323,34 @@ function AddTask({ task = null, onTaskSaved }) {
             aria-required="true"
             disabled={isSubmitting}
           />
+        </div>
+
+        <div className="add-task-field add-task-type-field">
+          <span className="add-task-label" id="add-task-type-label">
+            Type
+          </span>
+          <div
+            className="add-task-type-options"
+            role="radiogroup"
+            aria-labelledby="add-task-type-label"
+          >
+            {TASK_TYPES.map(([key, label]) => (
+              <button
+                type="button"
+                key={key}
+                role="radio"
+                aria-checked={taskType === key}
+                className="add-task-type-option"
+                onClick={() => setTaskType(key)}
+                disabled={isSubmitting}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <p className="add-task-type-hint">
+            {TASK_TYPES.find(([key]) => key === taskType)?.[2]}
+          </p>
         </div>
 
         <div className="add-task-field add-task-field--description">

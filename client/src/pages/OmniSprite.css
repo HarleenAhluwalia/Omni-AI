@@ -1,0 +1,88 @@
+/* Omni AI character animations (OmniSprite.jsx) */
+.omni-sprite {
+  display: block;
+  flex: none;
+  overflow: visible;
+}
+
+.omni-sprite-shadow {
+  fill: #000;
+  opacity: 0.16;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.omni-sprite-star {
+  fill: #fbbf24;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.omni-sprite-eyes ellipse {
+  fill: #a5f3fc;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: omni-blink 5s infinite;
+}
+
+.omni-sprite-body {
+  transform-box: view-box;
+  transform-origin: 32px 36px;
+}
+
+/* subtle: a slow 1px float, slow star turn, blinking */
+.omni-sprite--subtle .omni-sprite-body {
+  animation: omni-float 4s ease-in-out infinite;
+}
+
+.omni-sprite--subtle .omni-sprite-star {
+  animation: omni-star 12s linear infinite;
+}
+
+/* lively: bobs, spins now and then, star twirls */
+.omni-sprite--lively .omni-sprite-body {
+  animation: omni-bob 2.6s ease-in-out infinite, omni-twirl 9s ease-in-out infinite;
+}
+
+.omni-sprite--lively .omni-sprite-shadow {
+  animation: omni-shadow 2.6s ease-in-out infinite;
+}
+
+.omni-sprite--lively .omni-sprite-star {
+  animation: omni-star 3.5s linear infinite;
+}
+
+@keyframes omni-float {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -1px; }
+}
+
+@keyframes omni-bob {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -5px; }
+}
+
+@keyframes omni-shadow {
+  0%, 100% { transform: scaleX(1); opacity: 0.16; }
+  50% { transform: scaleX(0.75); opacity: 0.08; }
+}
+
+@keyframes omni-twirl {
+  0%, 84% { rotate: 0deg; }
+  92%, 100% { rotate: 360deg; }
+}
+
+@keyframes omni-star {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes omni-blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .omni-sprite * {
+    animation: none !important;
+  }
+}

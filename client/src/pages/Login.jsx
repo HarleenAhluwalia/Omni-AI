@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { supabase } from "../lib/supabaseClient";
-import "./Login.css";
+import AuthLayout from "./AuthLayout";
 
 function Login({ onRegister }) {
   const { login, error } = useAuth();
@@ -16,6 +16,7 @@ function Login({ onRegister }) {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [rememberMe, setRememberMe] = useState(true);
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
 
@@ -110,7 +111,7 @@ function Login({ onRegister }) {
 
     try {
       setLoading(true);
-      await login(email.trim(), password);
+      await login(email.trim(), password, rememberMe);
     } catch (err) {
       setErrorMessage(err.message || "Login failed.");
     } finally {
@@ -264,60 +265,106 @@ function Login({ onRegister }) {
     }
   };
 
-  return (
-    <div className="login-page">
-      <div className="login-container">
-        <h1 className="logo">Omni AI</h1>
-
-        <p className="tagline">
-          Join 10000+ users in planning with confidence today.
+  const messages = (
+    <>
+      {(errorMessage || (view === "login" && error)) && (
+        <p className="error-message" role="alert">
+          {errorMessage || error}
         </p>
+      )}
 
+      {successMessage && (
+        <p className="success-message" role="status">
+          {successMessage}
+        </p>
+      )}
+    </>
+  );
+
+  return (
+    <AuthLayout>
+      <div className="login-container">
         {view === "login" && (
           <>
-            <h2>Omni AI Login</h2>
+            <h2>Welcome back</h2>
+            <p className="auth-subtitle">Log in to your Omni AI account.</p>
+            {messages}
 
             <form onSubmit={handleLogin}>
+              <label className="field-label" htmlFor="login-email">Email</label>
               <input
+                id="login-email"
                 type="email"
-                placeholder="Email"
+                placeholder="you@school.edu"
                 className="login-input"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 autoComplete="email"
               />
 
+              <div className="field-row">
+                <label className="field-label" htmlFor="login-password">Password</label>
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={() => {
+                    clearMessages();
+                    setView("forgot");
+                  }}
+                >
+                  Forgot Password?
+                </button>
+              </div>
               <input
+                id="login-password"
                 type="password"
-                placeholder="Password"
+                placeholder="Your password"
                 className="login-input"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
                 autoComplete="current-password"
               />
 
+              <label className="remember-me">
+                <input
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(event) => setRememberMe(event.target.checked)}
+                />
+                Remember me for 30 days
+              </label>
+
               <button
                 type="submit"
                 className="login-button"
                 disabled={loading}
               >
-                {loading ? "Logging in..." : "Login"}
+                {loading ? "Logging in..." : "Log in"}
               </button>
             </form>
 
-            <button
-              type="button"
-              className="link-button"
-              onClick={() => {
-                clearMessages();
-                setView("forgot");
-              }}
-            >
-              Forgot Password?
-            </button>
+            <p className="social-title"><span>or continue with</span></p>
 
-            <p>
-              Not registered?{" "}
+            <div className="social-row">
+              <button
+                type="button"
+                className="social-button"
+                onClick={handleGoogleLogin}
+              >
+                Google
+              </button>
+
+              <button
+                type="button"
+                className="social-button"
+                onClick={handleMicrosoftLogin}
+              >
+                Microsoft
+              </button>
+            </div>
+
+            <p className="auth-switch">
+              New to Omni AI?{" "}
               <a
                 href="#"
                 className="link"
@@ -329,28 +376,6 @@ function Login({ onRegister }) {
                 Create Account
               </a>
             </p>
-
-            <p className="social-title">Or log in with:</p>
-
-            <button
-              type="button"
-              className="social-button"
-              onClick={handleGoogleLogin}
-            >
-              Google
-            </button>
-
-            <button type="button" className="social-button">
-              Apple
-            </button>
-
-            <button
-              type="button"
-              className="social-button"
-              onClick={handleMicrosoftLogin}
-            >
-              Microsoft
-            </button>
           </>
         )}
 
@@ -358,15 +383,18 @@ function Login({ onRegister }) {
           <>
             <h2>Forgot Password?</h2>
 
-            <p className="reset-description">
+            <p className="auth-subtitle">
               Enter your email address and we'll send you a
               password reset link.
             </p>
+            {messages}
 
             <form onSubmit={handleForgotPassword}>
+              <label className="field-label" htmlFor="forgot-email">Email</label>
               <input
+                id="forgot-email"
                 type="email"
-                placeholder="Email address"
+                placeholder="you@school.edu"
                 className="login-input"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
@@ -385,10 +413,10 @@ function Login({ onRegister }) {
 
             <button
               type="button"
-              className="link-button"
+              className="link-button back-link"
               onClick={goToLogin}
             >
-              Back to Login
+              ← Back to Login
             </button>
           </>
         )}
@@ -397,14 +425,17 @@ function Login({ onRegister }) {
           <>
             <h2>Create New Password</h2>
 
-            <p className="reset-description">
+            <p className="auth-subtitle">
               Enter and confirm your new password.
             </p>
+            {messages}
 
             <form onSubmit={handleUpdatePassword}>
+              <label className="field-label" htmlFor="new-password">New password</label>
               <input
+                id="new-password"
                 type="password"
-                placeholder="New password"
+                placeholder="At least 8 characters"
                 className="login-input"
                 value={newPassword}
                 onChange={(event) =>
@@ -415,9 +446,11 @@ function Login({ onRegister }) {
                 required
               />
 
+              <label className="field-label" htmlFor="confirm-password">Confirm new password</label>
               <input
+                id="confirm-password"
                 type="password"
-                placeholder="Confirm new password"
+                placeholder="Type it again"
                 className="login-input"
                 value={confirmPassword}
                 onChange={(event) =>
@@ -443,27 +476,15 @@ function Login({ onRegister }) {
 
             <button
               type="button"
-              className="link-button"
+              className="link-button back-link"
               onClick={goToLogin}
             >
-              Back to Login
+              ← Back to Login
             </button>
           </>
         )}
-
-        {(errorMessage || (view === "login" && error)) && (
-          <p className="error-message" role="alert">
-            {errorMessage || error}
-          </p>
-        )}
-
-        {successMessage && (
-          <p className="success-message" role="status">
-            {successMessage}
-          </p>
-        )}
       </div>
-    </div>
+    </AuthLayout>
   );
 }
 

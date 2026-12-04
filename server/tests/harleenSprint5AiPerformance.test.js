@@ -19,6 +19,11 @@ jest.mock("@anthropic-ai/sdk", () => {
     messages: {
       create: mockCreate,
     },
+    beta: {
+      messages: {
+        create: mockCreate,
+      },
+    },
   }));
 
   MockAnthropic.__mockCreate = mockCreate;

@@ -317,7 +317,8 @@ describe("POST /api/ai/chat - boundary validation", () => {
       "What should I work on?",
       expect.any(Array),
       0,
-      "text"
+      "text",
+      expect.objectContaining({ timeZone: "UTC" })
     );
   });
 
@@ -394,6 +395,7 @@ describe("POST /api/ai/chat - successful request", () => {
         response:
           "Work on the Software Engineering Project first.",
         schedules: [],
+        created_tasks: [],
       },
     });
 
@@ -416,7 +418,8 @@ describe("POST /api/ai/chat - successful request", () => {
         }),
       ]),
       120,
-      "text"
+      "text",
+      expect.objectContaining({ timeZone: "UTC" })
     );
 
     // NEW: Verify the Supabase query selects required fields.

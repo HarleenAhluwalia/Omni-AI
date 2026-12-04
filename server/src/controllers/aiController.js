@@ -19,6 +19,7 @@
  */
 
 const { askAI } = require("../../services/aiService");
+const { makeAddTask } = require("../../services/aiTaskService");
 const supabase = require("../../config/supabase");
 
 const {
@@ -106,6 +107,7 @@ const chat = async (req, res) => {
     response_mode = "text",
     schedule_start_time,
     available_minutes = 120,
+    time_zone,
   } = req.body || {};
 
   const userId = getAuthenticatedUserId(req);
@@ -157,6 +159,17 @@ const chat = async (req, res) => {
       error:
         "available_minutes must be a nonnegative integer",
     });
+  }
+
+  // the student's zone, so "tomorrow at 3" means their 3 PM; bad values fall back to UTC
+  let timeZone = "UTC";
+  if (typeof time_zone === "string" && time_zone) {
+    try {
+      new Intl.DateTimeFormat("en-US", { timeZone: time_zone });
+      timeZone = time_zone;
+    } catch {
+      // keep UTC
+    }
   }
 
   let scheduleStartDate = null;
@@ -255,11 +268,20 @@ const chat = async (req, res) => {
     /**
      * Generate AI response.
      */
+    const createdTasks = [];
+
     const response = await askAI(
       message.trim(),
       prioritizedTasks,
       availableMinutes,
-      response_mode
+      response_mode,
+      {
+        timeZone,
+        addTask:
+          response_mode === "text"
+            ? makeAddTask({ userId, timeZone, created: createdTasks })
+            : undefined,
+      }
     );
 
     /**
@@ -271,6 +293,7 @@ const chat = async (req, res) => {
         data: {
           response,
           schedules: [],
+          created_tasks: createdTasks,
         },
       });
     }
