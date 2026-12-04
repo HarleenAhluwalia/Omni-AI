@@ -1,13 +1,29 @@
 const Anthropic = require("@anthropic-ai/sdk");
 
 const CLAUDE_MODEL =
-  process.env.CLAUDE_MODEL || "claude-haiku-5-5";
+  process.env.CLAUDE_MODEL || "claude-sonnet-5-5";
 
-const OLLAMA_URL =
-  process.env.OLLAMA_URL || "http://127.0.0.1:11434";
-
-const OLLAMA_MODEL =
-  process.env.OLLAMA_MODEL || "qwen3.5:4b";
+// schedule mode must come back in exactly this shape, so the API enforces it
+const SCHEDULE_SCHEMA = {
+  type: "object",
+  properties: {
+    message: { type: "string" },
+    schedule: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          task_id: { type: "string" },
+          allocated_minutes: { type: "integer" },
+        },
+        required: ["task_id", "allocated_minutes"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["message", "schedule"],
+  additionalProperties: false,
+};
 
 const SYSTEM_PROMPT = `
 You are Omni AI, a student planning assistant.
@@ -135,13 +151,25 @@ Do not include chain-of-thought.
 
   const client = new Anthropic({
     apiKey: process.env.ANTHROPIC_API_KEY,
-    maxRetries: 0,
-    timeout: 30000,
+    maxRetries: 1,
+    timeout: 60000,
   });
 
-  const response = await client.messages.create({
+  const isSchedule = responseMode === "schedule";
+
+  const response = await client.beta.messages.create({
     model: CLAUDE_MODEL,
-    max_tokens: responseMode === "schedule" ? 2048 : 1024,
+    max_tokens: 16000,
+    // chat stays quick; scheduling gets a bit more reasoning
+    output_config: isSchedule
+      ? {
+          effort: "medium",
+          format: { type: "json_schema", schema: SCHEDULE_SCHEMA },
+        }
+      : { effort: "low" },
+    // if Sonnet declines, Anthropic retries on its recommended fallback model
+    betas: ["server-side-fallback-2026-07-01"],
+    fallbacks: "default",
 
     system: `
 ${SYSTEM_PROMPT}
@@ -164,7 +192,15 @@ ${taskContext}
   });
 
   console.log("Claude API token usage:", response.usage);
-  
+
+  if (response.stop_reason === "refusal") {
+    throw new Error("Claude declined this request.");
+  }
+
+  if (response.stop_reason === "max_tokens") {
+    throw new Error("Claude's response was cut off before it finished.");
+  }
+
   const content = response.content
     .filter((block) => block.type === "text")
     .map((block) => block.text)
@@ -176,7 +212,7 @@ ${taskContext}
     throw new Error("Claude returned an empty response.");
   }
 
-  if (responseMode === "schedule") {
+  if (isSchedule) {
     let parsed;
 
     try {
