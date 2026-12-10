@@ -5,10 +5,28 @@ import {
 } from "react";
 
 import { useAuth } from "../context/AuthContext";
+import NavIcon from "./NavIcon";
+import { taskTypeLabel, taskTypeOf } from "../utils/taskTypes.js";
 
 import "./PrioritizedTodo.css";
 
-const TASKS_PER_PAGE = 10;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// [key, title, what belongs there]; tasks keep the backend's priority order inside each section
+const SECTIONS = [
+  ["now", "Do now", "Overdue, due within 2 days, or high priority this week"],
+  ["soon", "This week", "Due in the next 7 days"],
+  ["later", "Later", "Due after this week, or no due date"],
+];
+
+const isDone = (task) => task.completion_status === "completed";
+
+const sectionOf = (task, now) => {
+  const left = task.due_date ? new Date(task.due_date).getTime() - now : Infinity;
+  if (left < 2 * DAY_MS || (task.priority === "high" && left < 7 * DAY_MS)) return "now";
+  if (left < 7 * DAY_MS) return "soon";
+  return "later";
+};
 
 // Must match modal animation duration.
 const DELETE_MODAL_ANIMATION_MS = 180;
@@ -36,8 +54,8 @@ function PrioritizedTodo({
   const [workloadError, setWorkloadError] =
     useState("");
 
-  const [currentPage, setCurrentPage] =
-    useState(1);
+  const [includeAllTypes, setIncludeAllTypes] = useState(false);
+  const [showDone, setShowDone] = useState(false);
 
   const [deletingTask, setDeletingTask] =
     useState(null);
@@ -189,29 +207,28 @@ function PrioritizedTodo({
     loadWorkloadAnalysis();
   }, [token, user?.id, refreshKey]);
 
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [refreshKey]);
 
+  const otherTypeCount = tasks.filter(
+    (task) => taskTypeOf(task) !== "assignment"
+  ).length;
 
-  const totalPages = Math.max(
-    1,
-    Math.ceil(
-      tasks.length / TASKS_PER_PAGE
-    )
-  );
+  const sections = useMemo(() => {
+    const now = Date.now();
+    const groups = { now: [], soon: [], later: [], done: [] };
+    for (const task of tasks) {
+      if (!includeAllTypes && taskTypeOf(task) !== "assignment") continue;
+      groups[isDone(task) ? "done" : sectionOf(task, now)].push(task);
+    }
+    return groups;
+  }, [tasks, includeAllTypes]);
 
+  const activeCount =
+    sections.now.length + sections.soon.length + sections.later.length;
 
-  const visibleTasks = useMemo(() => {
-    const start =
-      (currentPage - 1) *
-      TASKS_PER_PAGE;
-
-    return tasks.slice(
-      start,
-      start + TASKS_PER_PAGE
-    );
-  }, [tasks, currentPage]);
+  const isOverdue = (task) =>
+    !isDone(task) &&
+    Boolean(task.due_date) &&
+    new Date(task.due_date).getTime() < Date.now();
 
 
   const formatPriority = (
@@ -344,30 +361,6 @@ function PrioritizedTodo({
 
     return `${date}, ${startTime} - ${endTime}`;
   };
-
-  const getStatusClass = (
-    task
-  ) => {
-    if (
-      task.completion_status ===
-      "completed"
-    ) {
-      return "todo-row-completed";
-    }
-
-    if (task.priority === "high") {
-      return "todo-row-high";
-    }
-
-    if (
-      task.priority === "medium"
-    ) {
-      return "todo-row-medium";
-    }
-
-    return "todo-row-low";
-  };
-
 
   const handleComplete =
     async (task) => {
@@ -569,21 +562,109 @@ function PrioritizedTodo({
   }
 
 
-  return (
-    <div className="prioritized-page">
-      <div className="prioritized-card">
-        <div className="prioritized-header">
-          <div>
-            <h1>To-Do List</h1>
+  const renderTask = (task, sectionKey) => {
+    const done = isDone(task);
+    const overdue = isOverdue(task);
+    const schedule = getScheduleForTask(task.id);
 
-            <p className="prioritized-subtitle">
-              Highest-priority tasks are shown first.
-            </p>
+    return (
+      <li
+        key={task.id}
+        className={`todo-item todo-item--${sectionKey}`}
+      >
+        <div className="todo-item-main">
+          <div className="todo-item-title-row">
+            <span className="todo-task-name">{task.title}</span>
+            {taskTypeOf(task) !== "assignment" && (
+              <span className="todo-type-badge">{taskTypeLabel(task)}</span>
+            )}
+            <span
+              className={`todo-priority todo-priority--${task.priority || "none"}`}
+            >
+              {formatPriority(task.priority)}
+            </span>
           </div>
 
-          <span className="prioritized-count">
-            {tasks.length} Tasks
-          </span>
+          <div className="todo-item-meta">
+            <span
+              className={overdue ? "todo-due todo-due--overdue" : "todo-due"}
+            >
+              {overdue ? "Overdue · " : "Due "}
+              {formatTaskDue(task)}
+            </span>
+
+            {task.start_time && (
+              <span>Starts {formatTaskStart(task)}</span>
+            )}
+
+            {schedule && (
+              <span>Study block {formatScheduledTime(schedule)}</span>
+            )}
+          </div>
+        </div>
+
+        <div className="todo-item-actions">
+          <button
+            type="button"
+            className={done ? "todo-action" : "todo-action todo-action--complete"}
+            onClick={() => handleComplete(task)}
+            aria-label={`${done ? "Mark not done" : "Complete"}: ${task.title}`}
+          >
+            <NavIcon name={done ? "undo" : "check"} />
+            {done ? "Undo" : "Complete"}
+          </button>
+
+          <button
+            type="button"
+            className="todo-action"
+            onClick={() => onEditTask?.(task)}
+            aria-label={`Edit ${task.title}`}
+          >
+            <NavIcon name="edit" />
+            Edit
+          </button>
+
+          <button
+            type="button"
+            className="todo-action todo-action--danger"
+            onClick={() => openDeleteConfirm(task)}
+            aria-label={`Delete ${task.title}`}
+          >
+            <NavIcon name="trash" />
+            Delete
+          </button>
+        </div>
+      </li>
+    );
+  };
+
+  return (
+    <div className="prioritized-page todo-layout">
+      <div className="todo-main">
+        <div className="todo-toolbar">
+          <p className="todo-summary">
+            <strong>{activeCount}</strong> to do
+            {sections.now.length > 0 && (
+              <>
+                {" · "}
+                <strong className="todo-summary-urgent">
+                  {sections.now.length}
+                </strong>{" "}
+                need attention now
+              </>
+            )}
+          </p>
+
+          {otherTypeCount > 0 && (
+            <label className="todo-type-toggle">
+              <input
+                type="checkbox"
+                checked={includeAllTypes}
+                onChange={(event) => setIncludeAllTypes(event.target.checked)}
+              />
+              Include exams, projects &amp; events ({otherTypeCount})
+            </label>
+          )}
         </div>
 
         {message && (
@@ -592,134 +673,70 @@ function PrioritizedTodo({
           </div>
         )}
 
-        <div className="todo-table-wrapper">
-          <div className="todo-table-header">
-            <div aria-hidden="true"></div>
-            <div>Name</div>
-            <div>Due</div>
-            <div>Scheduled</div>
-            <div>Priority</div>
-            <div>Status</div>
-            <div aria-hidden="true"></div>
+        {activeCount === 0 && (
+          <div className="prioritized-card todo-empty-state">
+            Nothing left to do. Nice work!
           </div>
+        )}
 
-          {tasks.length === 0 ? (
-            <div className="todo-empty-state">
-              No tasks available.
-            </div>
-          ) : (
-            visibleTasks.map((task) => (
-              <div
-                key={task.id}
-                className={`todo-table-row ${getStatusClass(
-                  task
-                )}`}
-              >
-                <div className="todo-checkbox-cell">
-                  <input
-                    type="checkbox"
-                    checked={
-                      task.completion_status === "completed"
-                    }
-                    onChange={() => handleComplete(task)}
-                    aria-label={`Completion status for ${task.title}`}
-                  />
-                </div>
+        {SECTIONS.map(([key, title, hint]) =>
+          sections[key].length === 0 ? null : (
+            <section
+              key={key}
+              className={`prioritized-card todo-section todo-section--${key}`}
+              aria-label={title}
+            >
+              <header className="todo-section-header">
+                <span className="todo-section-dot" aria-hidden="true" />
+                <h2>{title}</h2>
+                <span className="todo-section-count">
+                  {sections[key].length}
+                </span>
+                <p>{hint}</p>
+              </header>
 
-                <div className="todo-task-name">
-                  {task.title}
-                </div>
+              <ul className="todo-list">
+                {sections[key].map((task) => renderTask(task, key))}
+              </ul>
+            </section>
+          )
+        )}
 
-                <div className="todo-due-cell">
-                  <div>
-                    {formatTaskDue(task)}
-                  </div>
-
-                  {task.start_time && (
-                    <span className="todo-start-info">
-                      Starts: {formatTaskStart(task)}
-                    </span>
-                  )}
-                </div>
-
-                <div className="todo-schedule-cell">
-                  {formatScheduledTime(
-                    getScheduleForTask(task.id)
-                  )}
-                </div>
-
-                <div>
-                  {formatPriority(task.priority)}
-                </div>
-
-                <div className="todo-status-cell">
-                  {task.completion_status === "completed"
-                    ? "Completed"
-                    : "Active"}
-                </div>
-
-                <div className="todo-actions-cell">
-                  <button
-                    type="button"
-                    className="todo-edit-button"
-                    onClick={() => onEditTask?.(task)}
-                    aria-label={`Edit ${task.title}`}
-                  >
-                    Edit
-                  </button>
-
-                  <button
-                    type="button"
-                    className="todo-delete-trigger-button"
-                    onClick={() => openDeleteConfirm(task)}
-                    aria-label={`Delete ${task.title}`}
-                  >
-                    Delete
-                  </button>
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-
-        {tasks.length > TASKS_PER_PAGE && (
-          <div className="todo-pagination">
+        {sections.done.length > 0 && (
+          <section className="prioritized-card todo-section todo-section--done">
             <button
               type="button"
-              onClick={() =>
-                setCurrentPage((page) =>
-                  Math.max(1, page - 1)
-                )
-              }
-              disabled={currentPage === 1}
+              className="todo-done-toggle"
+              onClick={() => setShowDone((open) => !open)}
+              aria-expanded={showDone}
             >
-              Previous
+              <span className="todo-section-dot" aria-hidden="true" />
+              Completed
+              <span className="todo-section-count">
+                {sections.done.length}
+              </span>
+              <span className="todo-done-chevron" aria-hidden="true">
+                {showDone ? "Hide" : "Show"}
+              </span>
             </button>
 
-            <span>
-              Page {currentPage} of {totalPages}
-            </span>
-
-            <button
-              type="button"
-              onClick={() =>
-                setCurrentPage((page) =>
-                  Math.min(totalPages, page + 1)
-                )
-              }
-              disabled={currentPage === totalPages}
-            >
-              Next
-            </button>
-          </div>
+            {showDone && (
+              <ul className="todo-list">
+                {sections.done.map((task) => renderTask(task, "done"))}
+              </ul>
+            )}
+          </section>
         )}
       </div>
 
       <section
-        className="workload-panel"
+        className="workload-panel todo-insights"
         aria-label="Predictive workload analysis"
       >
-        <h2>Predictive Workload Analysis</h2>
+        <h2>Workload insights</h2>
+        <p className="todo-insights-subtitle">
+          Predictive workload analysis for the next 7 days
+        </p>
 
         {workloadLoading ? (
           <p>Analyzing your workload...</p>
@@ -728,25 +745,25 @@ function PrioritizedTodo({
         ) : workload ? (
           <>
             <div className="workload-stats">
-              <p>
+              <div className="workload-stat">
                 <strong>{workload.requiredMinutes} min</strong>
-                {" "}estimated workload
-              </p>
+                <span>estimated workload</span>
+              </div>
 
-              <p>
+              <div className="workload-stat">
                 <strong>{workload.availableMinutes} min</strong>
-                {" "}configured 7-day capacity
-              </p>
+                <span>7-day capacity</span>
+              </div>
 
-              <p>
+              <div className="workload-stat">
                 <strong>{workload.dueSoonCount}</strong>
-                {" "}tasks due soon
-              </p>
+                <span>due soon</span>
+              </div>
             </div>
 
             {workload.warnings?.length > 0 && (
               <div className="workload-warnings">
-                <h3>Workload Warnings</h3>
+                <h3>Heads up</h3>
                 <ul>
                   {workload.warnings.map((warning) => (
                     <li key={warning.type}>
@@ -759,13 +776,14 @@ function PrioritizedTodo({
 
             {workload.recommendedTasks?.length > 0 && (
               <div className="workload-recommendations">
-                <h3>Recommended Tasks</h3>
+                <h3>Work on next</h3>
                 <ol>
                   {workload.recommendedTasks.map((task) => (
                     <li key={task.id}>
-                      <strong>{task.title}</strong>
-                      {" — Priority Score: "}
-                      {task.calculated_priority_score}
+                      <span>{task.title}</span>
+                      <span className="workload-score">
+                        {task.calculated_priority_score}
+                      </span>
                     </li>
                   ))}
                 </ol>

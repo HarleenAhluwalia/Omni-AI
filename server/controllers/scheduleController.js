@@ -361,6 +361,7 @@ const resolveScheduleConflict = async (req, res) => {
     schedule_b_id,
     available_minutes = 60,
     increment_minutes = 30,
+    preview = false,
   } = req.body;
 
   if (
@@ -490,6 +491,14 @@ const resolveScheduleConflict = async (req, res) => {
         error:
           "Conflict detected but no available slot was found",
         data: result,
+      });
+    }
+
+    // preview: show the proposed move without saving it
+    if (preview === true) {
+      return res.status(200).json({
+        success: true,
+        data: { ...result, preview: true },
       });
     }
 

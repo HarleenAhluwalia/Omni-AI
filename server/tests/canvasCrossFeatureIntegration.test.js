@@ -86,7 +86,8 @@ describe("Canvas integration — included in AI reprioritization (SCRUM-422)", (
         }),
       ]),
       120,
-      "text"
+      "text",
+      expect.objectContaining({ timeZone: "UTC" })
     );
   });
 });

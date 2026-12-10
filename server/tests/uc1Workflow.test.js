@@ -90,7 +90,8 @@ describe("SCRUM-375 - UC-1 AI Workflow", () => {
         }),
       ]),
       120,
-      "text"
+      "text",
+      expect.objectContaining({ timeZone: "UTC" })
     );
   });
 
@@ -173,7 +174,8 @@ describe("SCRUM-375 - UC-1 AI Workflow", () => {
         expect.objectContaining({ id: TASK_A }),
       ]),
       120,
-      "schedule"
+      "schedule",
+      expect.objectContaining({ timeZone: "UTC" })
     );
 
     expect(response.body.data.schedules).toEqual([

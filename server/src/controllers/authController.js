@@ -179,7 +179,7 @@ async function login(req, res) {
     return res.status(400).json({ errors });
   }
 
-  const { email, password } = req.body;
+  const { email, password, remember_me } = req.body;
   const normalizedEmail = email.trim().toLowerCase();
 
   let user = UserRepository.findByEmail(normalizedEmail);
@@ -212,8 +212,12 @@ async function login(req, res) {
       );
     }
 
+    if (user.frozenAt) {
+      user = UserRepository.update(user.id, { frozenAt: null });
+    }
+
     return res.status(200).json({
-      token: signToken(user),
+      token: signToken(user, { remember: remember_me === true }),
       user: toPublicUser(user)
     });
   }
@@ -303,8 +307,12 @@ async function login(req, res) {
       });
     }
 
+    if (user.frozenAt) {
+      user = UserRepository.update(user.id, { frozenAt: null });
+    }
+
     return res.status(200).json({
-      token: signToken(user),
+      token: signToken(user, { remember: remember_me === true }),
       user: toPublicUser(user)
     });
 
@@ -440,6 +448,13 @@ async function me(req, res) {
   if (!user) {
     return res.status(404).json({
       error: "User not found."
+    });
+  }
+
+  // a frozen account's old sessions stop working until it logs in again
+  if (user.frozenAt) {
+    return res.status(403).json({
+      error: "This account is frozen. Log in to reactivate it."
     });
   }
 

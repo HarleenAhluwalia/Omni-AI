@@ -20,12 +20,26 @@ const AuthContext = createContext(null);
 
 const TOKEN_STORAGE_KEY = "omni_ai_token";
 
+// Remember me: the token lives in localStorage (survives closing the browser);
+// otherwise in sessionStorage (gone when the browser closes).
+const readToken = () =>
+  localStorage.getItem(TOKEN_STORAGE_KEY) ||
+  sessionStorage.getItem(TOKEN_STORAGE_KEY);
+
+function clearToken() {
+  localStorage.removeItem(TOKEN_STORAGE_KEY);
+  sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+}
+
+function storeToken(token, remember = true) {
+  clearToken();
+  (remember ? localStorage : sessionStorage).setItem(TOKEN_STORAGE_KEY, token);
+}
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
 
-  const [token, setToken] = useState(() =>
-    localStorage.getItem(TOKEN_STORAGE_KEY)
-  );
+  const [token, setToken] = useState(readToken);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -56,9 +70,13 @@ export function AuthProvider({ children }) {
           err
         );
 
-        localStorage.removeItem(TOKEN_STORAGE_KEY);
+        // only a rejected token ends the session; if the backend is just unreachable
+        // (restarting, offline), keep the token so a reload logs the user straight back in
+        if (err.status === 401 || err.status === 403) {
+          clearToken();
+          setToken(null);
+        }
 
-        setToken(null);
         setUser(null);
       })
       .finally(() => {
@@ -73,19 +91,16 @@ export function AuthProvider({ children }) {
   }, [token]);
 
   // Email/password login.
-  const login = useCallback(async (email, password) => {
+  const login = useCallback(async (email, password, rememberMe = true) => {
     setError(null);
 
     try {
       const {
         token: newToken,
         user: loggedInUser,
-      } = await loginUser({ email, password });
+      } = await loginUser({ email, password, rememberMe });
 
-      localStorage.setItem(
-        TOKEN_STORAGE_KEY,
-        newToken
-      );
+      storeToken(newToken, rememberMe);
 
       setUser(loggedInUser);
       setToken(newToken);
@@ -112,10 +127,7 @@ export function AuthProvider({ children }) {
           password,
         });
 
-        localStorage.setItem(
-          TOKEN_STORAGE_KEY,
-          newToken
-        );
+        storeToken(newToken);
 
         setUser(newUser);
         setToken(newToken);
@@ -143,10 +155,7 @@ export function AuthProvider({ children }) {
         session.access_token
       );
 
-      localStorage.setItem(
-        TOKEN_STORAGE_KEY,
-        newToken
-      );
+      storeToken(newToken);
 
       setUser(oauthUser);
       setToken(newToken);
@@ -156,7 +165,7 @@ export function AuthProvider({ children }) {
 
   // Log out from both authentication systems.
   const logout = useCallback(async () => {
-    localStorage.removeItem(TOKEN_STORAGE_KEY);
+    clearToken();
 
     setUser(null);
     setToken(null);
