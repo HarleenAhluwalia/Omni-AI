@@ -64,7 +64,8 @@ const WRITABLE_FIELDS = [
   "point_value",
   "estimated_effort_minutes",
   "priority",
-  "completion_status"
+  "completion_status",
+  "task_type"
 ];
 
 const VALID_PRIORITIES = [
@@ -72,6 +73,28 @@ const VALID_PRIORITIES = [
   "medium",
   "high"
 ];
+
+const VALID_TASK_TYPES = [
+  "assignment",
+  "exam",
+  "project",
+  "study",
+  "event"
+];
+
+// shortcut: until migration 006_task_type.sql is run, the tasks table has no
+// task_type column; save without it instead of failing. Remove once migrated.
+const isMissingTaskTypeColumn = (error) =>
+  Boolean(error) && /task_type/.test(String(error.message || ""));
+
+const withTaskTypeFallback = async (fields, save) => {
+  const result = await save(fields);
+  if (isMissingTaskTypeColumn(result.error) && "task_type" in fields) {
+    const { task_type: _unused, ...withoutType } = fields;
+    return save(withoutType);
+  }
+  return result;
+};
 
 const VALID_STATUSES = [
   "not_started",
@@ -104,6 +127,13 @@ const isValidUuid = (value) => {
 // Validate Task fields.
 // ---------------------------------------------------------
 const validateFields = (fields) => {
+  if (
+    fields.task_type !== undefined &&
+    !VALID_TASK_TYPES.includes(fields.task_type)
+  ) {
+    return `task_type must be one of: ${VALID_TASK_TYPES.join(", ")}`;
+  }
+
   if (
     fields.priority !== undefined &&
     fields.priority !== null &&
@@ -376,17 +406,10 @@ const createTask = async (req, res) => {
     const {
       data,
       error
-    } = await supabase
-      .from("tasks")
-      .insert([
-        {
-          ...fields,
-          title: title.trim(),
-          user_id
-        }
-      ])
-      .select()
-      .single();
+    } = await withTaskTypeFallback(
+      { ...fields, title: title.trim(), user_id },
+      (row) => supabase.from("tasks").insert([row]).select().single()
+    );
 
     if (error) {
 
@@ -464,13 +487,15 @@ const updateTask = async (req, res) => {
     const {
       data,
       error
-    } = await supabase
-      .from("tasks")
-      .update(updates)
-      .eq("id", id)
-      .eq("user_id", user_id)
-      .select()
-      .maybeSingle();
+    } = await withTaskTypeFallback(updates, (row) =>
+      supabase
+        .from("tasks")
+        .update(row)
+        .eq("id", id)
+        .eq("user_id", user_id)
+        .select()
+        .maybeSingle()
+    );
 
     if (error) {
 
@@ -1165,6 +1190,8 @@ const getWeeklySummary = async (req, res) => {
 
 
 module.exports = {
+  withTaskTypeFallback,
+  VALID_TASK_TYPES,
   getTasks,
   getTaskById,
   getPrioritizedTasks,

@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import AddTask from "./AddTask";
 import TaskList from "./TaskList";
@@ -9,19 +9,67 @@ import DailySummary from "./DailySummary";
 import WeeklySummary from "./WeeklySummary";
 import Preferences from "./Preferences";
 import CanvasIntegration from "./CanvasIntegration";
+import Settings from "./Settings";
+import { AVATAR_EVENT, getAvatar } from "../utils/avatar.js";
 
 import { useAuth } from "../context/AuthContext";
+import NavIcon from "./NavIcon";
+import TypewriterText from "./TypewriterText";
+import FormattedText from "./FormattedText";
+import OmniSprite from "./OmniSprite";
 import "./Dashboard.css";
+import "./AppUI.css";
+import { applyTheme, getInitialTheme, saveTheme } from "../theme.js";
+import { toDateKey } from "../utils/dateKey.js";
 
 const ADD_TASK_MODAL_ANIMATION_MS = 180;
 
+// double-clicking a task chip inside a day should edit that task, not add a new one
+const isOnButton = (event) => Boolean(event.target.closest("button"));
+
+const SIDEBAR_KEY = "omni-sidebar";
+
+// [view, label, icon]
+const NAV_ITEMS = [
+  ["dashboard", "Dashboard", "dashboard"],
+  ["todo", "To-Do List", "todo"],
+  ["calendar", "Calendar", "calendar"],
+  ["ai", "Omni AI", "ai"],
+  ["preferences", "Preferences", "preferences"],
+  ["canvas", "Canvas Integration", "canvas"],
+  ["settings", "Settings", "settings"],
+];
+
+// "Fri, Dec 18 · 3:00 – 4:00 PM", or "Fri, Dec 18 · All day"
+const formatTaskWhen = (task) => {
+  const due = new Date(task.due_date);
+  if (!task.has_due_time) {
+    const day = due.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+    return `${day} · All day`;
+  }
+  const day = due.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+  const end = due.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const start = task.start_time
+    ? new Date(task.start_time).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+    : null;
+  return `${day} · ${start ? `${start} – ${end}` : `Due ${end}`}`;
+};
+
+const CHAT_SUGGESTIONS = [
+  ["What should I work on first?", "text"],
+  ["Which deadlines are coming up this week?", "text"],
+  ["Add a 2-hour study session tomorrow at 3 PM.", "text"],
+  ["Plan my next study session.", "schedule"],
+];
+
 function Dashboard() {
-  const { user, logout } = useAuth();
+  const { user, token, logout } = useAuth();
 
   const [activeView, setActiveView] = useState("dashboard");
   const [showAddTask, setShowAddTask] = useState(false);
   const [isAddTaskClosing, setIsAddTaskClosing] = useState(false);
   const [editingTask, setEditingTask] = useState(null);
+  const [newTaskDate, setNewTaskDate] = useState("");
   const [tasks, setTasks] = useState([]);
   const [taskRefreshKey, setTaskRefreshKey] = useState(0);
 
@@ -38,21 +86,57 @@ function Dashboard() {
   ]);
 
   const [chatLoading, setChatLoading] = useState(false);
-  const [chatError, setChatError] = useState("");
-
-  const [theme, setTheme] = useState(() => {
-    return localStorage.getItem("omni-theme") || "light";
+  const chatScrollRef = useRef(null);
+  const chatInputRef = useRef(null);
+  const [miniChatOpen, setMiniChatOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem(SIDEBAR_KEY) === "collapsed";
+    } catch {
+      return false;
+    }
   });
 
+  const toggleSidebar = () => {
+    setSidebarCollapsed((collapsed) => {
+      try {
+        localStorage.setItem(SIDEBAR_KEY, collapsed ? "open" : "collapsed");
+      } catch {
+        // not saved; the toggle still works for this visit
+      }
+      return !collapsed;
+    });
+  };
+  const [chatError, setChatError] = useState("");
+
+  const [theme, setTheme] = useState(getInitialTheme);
+
   useEffect(() => {
-    localStorage.setItem("omni-theme", theme);
+    applyTheme(theme);
   }, [theme]);
 
-  const toggleTheme = () => {
-    setTheme((currentTheme) =>
-      currentTheme === "light" ? "dark" : "light"
-    );
+  // keep the newest chat message in view
+  useEffect(() => {
+    const box = chatScrollRef.current;
+    if (box) box.scrollTop = box.scrollHeight;
+  }, [chatMessages, chatLoading]);
+
+  // only an explicit toggle is saved; until then the app keeps following the computer's setting
+  const chooseTheme = (next) => {
+    saveTheme(next);
+    setTheme(next);
   };
+
+  const toggleTheme = () => chooseTheme(theme === "light" ? "dark" : "light");
+
+  // the profile photo from Settings, also shown in the sidebar
+  const [avatarUrl, setAvatarUrl] = useState(() => getAvatar(user?.id));
+  useEffect(() => {
+    const sync = () => setAvatarUrl(getAvatar(user?.id));
+    sync();
+    window.addEventListener(AVATAR_EVENT, sync);
+    return () => window.removeEventListener(AVATAR_EVENT, sync);
+  }, [user?.id]);
 
   const today = new Date();
 
@@ -110,8 +194,9 @@ function Dashboard() {
     });
   };
 
-  const openAddTaskModal = () => {
+  const openAddTaskModal = (date = "") => {
     setEditingTask(null);
+    setNewTaskDate(date);
     setIsAddTaskClosing(false);
     setShowAddTask(true);
   };
@@ -217,7 +302,6 @@ function Dashboard() {
     setChatLoading(true);
 
     try {
-      const token = localStorage.getItem("omni_ai_token");
 
       if (!token) {
         throw new Error(
@@ -237,6 +321,8 @@ function Dashboard() {
             message: trimmedMessage,
             available_minutes: requestedMinutes,
             response_mode: requestedMode,
+            time_zone:
+              Intl.DateTimeFormat().resolvedOptions().timeZone,
             schedule_start_time:
               requestedMode === "schedule"
                 ? new Date().toISOString()
@@ -275,18 +361,31 @@ function Dashboard() {
               aiResponse.message ||
               "Here is your study schedule.",
             schedules: savedSchedules,
+            typing: true,
           },
         ]);
 
         setTaskRefreshKey((current) => current + 1);
       } else {
+        const createdTasks = Array.isArray(result.data?.created_tasks)
+          ? result.data.created_tasks
+          : [];
+
         setChatMessages((messages) => [
           ...messages,
           {
             role: "assistant",
             content: String(result.data?.response ?? ""),
+            createdTasks,
+            typing: true,
           },
         ]);
+
+        // tasks Omni AI added show up on the calendar and lists right away
+        if (createdTasks.length > 0) {
+          setTasks((currentTasks) => [...currentTasks, ...createdTasks]);
+          setTaskRefreshKey((current) => current + 1);
+        }
       }
     } catch (error) {
       console.error("AI Chat failed:", error);
@@ -301,9 +400,30 @@ function Dashboard() {
 
   // Shared AI Chat interface
   // Works on Dashboard and the dedicated AI Chat page.
-  const renderAiChat = () => (
-    <aside className="ai-chat-card">
-      <div className="chat-messages">
+  // onClose: shown as a close button when the chat opens from the corner character
+  const renderAiChat = ({ onClose } = {}) => (
+    <aside className="ai-chat-card" aria-label="Omni AI assistant">
+      <header className="chat-header">
+        <div className="ai-avatar" aria-hidden="true"><OmniSprite size={32} /></div>
+        <div>
+          <h2 className="chat-title">Omni AI</h2>
+          <p className="chat-subtitle">
+            Claude Sonnet · knows your saved tasks
+          </p>
+        </div>
+        {onClose && (
+          <button
+            type="button"
+            className="chat-close"
+            onClick={onClose}
+            aria-label="Close Omni AI chat"
+          >
+            ×
+          </button>
+        )}
+      </header>
+
+      <div className="chat-messages" ref={chatScrollRef} aria-live="polite">
         {chatMessages.map((message, index) => (
           <div
             key={`${message.role}-${index}`}
@@ -314,13 +434,49 @@ function Dashboard() {
             }
           >
             {message.role === "assistant" && (
-              <div className="ai-avatar">AI</div>
+              <div className="ai-avatar" aria-hidden="true"><OmniSprite size={32} /></div>
             )}
 
             <div className="chat-bubble">
-              <p>{message.content}</p>
+              {message.typing ? (
+                <TypewriterText
+                  text={message.content}
+                  onDone={() =>
+                    setChatMessages((messages) =>
+                      messages.map((m, i) =>
+                        i === index ? { ...m, typing: false } : m
+                      )
+                    )
+                  }
+                />
+              ) : message.role === "assistant" ? (
+                <FormattedText text={message.content} />
+              ) : (
+                <p>{message.content}</p>
+              )}
 
-              {Array.isArray(message.schedules) &&
+              {!message.typing &&
+                message.createdTasks?.length > 0 && (
+                  <div className="generated-schedule">
+                    <h4>Added to your calendar</h4>
+
+                    {message.createdTasks.map((task) => (
+                      <button
+                        type="button"
+                        className="schedule-block added-task-block"
+                        key={task.id}
+                        onClick={() => openEditTaskModal(task)}
+                        title="Open this task"
+                      >
+                        <strong>{task.title}</strong>
+                        <p>{formatTaskWhen(task)}</p>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+              {!message.typing &&
+                Array.isArray(message.schedules) &&
                 message.schedules.length > 0 && (
                   <div className="generated-schedule">
                     <h4>Your Study Schedule</h4>
@@ -362,7 +518,7 @@ function Dashboard() {
             </div>
 
             {message.role === "user" && (
-              <div className="user-chat-avatar">
+              <div className="user-chat-avatar" aria-hidden="true">
                 {(user?.name || user?.email || "U")
                   .charAt(0)
                   .toUpperCase()}
@@ -371,12 +527,32 @@ function Dashboard() {
           </div>
         ))}
 
+        {chatMessages.length === 1 && !chatLoading && (
+          <div className="chat-suggestions">
+            {CHAT_SUGGESTIONS.map(([label, mode]) => (
+              <button
+                type="button"
+                key={label}
+                className="chat-chip"
+                onClick={() => {
+                  setChatResponseMode(mode);
+                  setChatInput(label);
+                  chatInputRef.current?.focus();
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+
         {chatLoading && (
           <div className="chat-message">
-            <div className="ai-avatar">AI</div>
+            <div className="ai-avatar" aria-hidden="true"><OmniSprite size={32} motion="lively" /></div>
 
-            <div className="chat-bubble">
-              <p>Omni AI is thinking...</p>
+            <div className="chat-bubble chat-typing">
+              <span className="sr-only">Omni AI is thinking...</span>
+              <i /><i /><i />
             </div>
           </div>
         )}
@@ -393,43 +569,55 @@ function Dashboard() {
         onSubmit={handleSendChatMessage}
       >
         <div className="chat-time-row">
-          <label htmlFor="available-minutes">
-            Available time
-          </label>
-
-          <input
-            id="available-minutes"
-            type="number"
-            min="0"
-            value={availableMinutes}
-            onChange={(e) =>
-              setAvailableMinutes(e.target.value)
-            }
-          />
-
-          <span>minutes</span>
-
-          <select
-            value={chatResponseMode}
-            onChange={(e) =>
-              setChatResponseMode(e.target.value)
-            }
-            disabled={chatLoading}
+          <div
+            className="chat-mode-toggle"
+            role="group"
             aria-label="AI response mode"
           >
-            <option value="text">Chat</option>
-            <option value="schedule">Schedule</option>
-          </select>
+            {[
+              ["text", "Chat"],
+              ["schedule", "Schedule"],
+            ].map(([mode, label]) => (
+              <button
+                type="button"
+                key={mode}
+                aria-pressed={chatResponseMode === mode}
+                onClick={() => setChatResponseMode(mode)}
+                disabled={chatLoading}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <label className="chat-time" htmlFor="available-minutes">
+            Available
+            <input
+              id="available-minutes"
+              type="number"
+              min="0"
+              value={availableMinutes}
+              onChange={(e) =>
+                setAvailableMinutes(e.target.value)
+              }
+            />
+            min
+          </label>
         </div>
 
         <div className="chat-input-row">
           <input
+            ref={chatInputRef}
             type="text"
             value={chatInput}
             onChange={(e) =>
               setChatInput(e.target.value)
             }
-            placeholder="Ask Omni AI..."
+            placeholder={
+              chatResponseMode === "schedule"
+                ? "Describe what you want scheduled..."
+                : "Ask Omni AI about your tasks..."
+            }
             disabled={chatLoading}
             aria-label="AI Chat message"
           />
@@ -447,103 +635,54 @@ function Dashboard() {
 
   return (
     <div
-      className={`dashboard-page ${
+      className={`dashboard-page app-ui ${
+        sidebarCollapsed ? "sidebar-collapsed " : ""
+      }${
         theme === "dark" ? "dark-mode" : ""
       }`}
     >
       {/* SIDEBAR */}
       <aside className="dashboard-sidebar">
-        <h2 className="sidebar-logo">
-          Omni <span>AI</span>
-        </h2>
+        <div className="sidebar-top">
+          <h2 className="sidebar-logo">
+            <OmniSprite size={36} />
+            <span className="nav-label">Omni </span>
+            <span className="logo-badge">AI</span>
+          </h2>
+
+          <button
+            type="button"
+            className="sidebar-collapse-button"
+            onClick={toggleSidebar}
+            aria-expanded={!sidebarCollapsed}
+            aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+          >
+            <NavIcon name={sidebarCollapsed ? "expand" : "collapse"} />
+          </button>
+        </div>
 
         <nav
           className="sidebar-nav"
           aria-label="Main navigation"
         >
-          {/* Dashboard */}
-          <button
-            type="button"
-            className={
-              activeView === "dashboard"
-                ? "sidebar-item active-menu"
-                : "sidebar-item"
-            }
-            onClick={() => setActiveView("dashboard")}
-          >
-            <span>⌂</span>
-            Dashboard
-          </button>
-
-          {/* To-Do List */}
-          <button
-            type="button"
-            className={
-              activeView === "todo"
-                ? "sidebar-item active-menu"
-                : "sidebar-item"
-            }
-            onClick={() => setActiveView("todo")}
-          >
-            <span>☷</span>
-            To-Do List
-          </button>
-
-          {/* Calendar */}
-          <button
-            type="button"
-            className={
-              activeView === "calendar"
-                ? "sidebar-item active-menu"
-                : "sidebar-item"
-            }
-            onClick={() => setActiveView("calendar")}
-          >
-            <span>▣</span>
-            Calendar
-          </button>
-
-          {/* AI Chat */}
-          <button
-            type="button"
-            className={
-              activeView === "ai"
-                ? "sidebar-item active-menu"
-                : "sidebar-item"
-            }
-            onClick={() => setActiveView("ai")}
-          >
-            <span>✎</span>
-            AI Chat
-          </button>
-
-          {/* Preferences */}
-          <button
-            type="button"
-            className={
-              activeView === "preferences"
-                ? "sidebar-item active-menu"
-                : "sidebar-item"
-            }
-            onClick={() => setActiveView("preferences")}
-          >
-            <span>⚙</span>
-            Preferences
-          </button>
-
-          {/* Canvas Integration */}
-          <button
-            type="button"
-            className={
-              activeView === "canvas"
-                ? "sidebar-item active-menu"
-                : "sidebar-item"
-            }
-            onClick={() => setActiveView("canvas")}
-          >
-            <span>▤</span>
-            Canvas Integration
-          </button>
+          {NAV_ITEMS.map(([view, label, icon]) => (
+            <button
+              type="button"
+              key={view}
+              className={
+                activeView === view
+                  ? "sidebar-item active-menu"
+                  : "sidebar-item"
+              }
+              aria-current={activeView === view ? "page" : undefined}
+              onClick={() => setActiveView(view)}
+              title={sidebarCollapsed ? label : undefined}
+            >
+              <NavIcon name={icon} />
+              <span className="nav-label">{label}</span>
+            </button>
+          ))}
         </nav>
 
         {/* Theme and Account Controls */}
@@ -573,9 +712,13 @@ function Dashboard() {
           <div className="user-section">
             <div className="user-profile-row">
               <div className="user-avatar">
-                {(user?.name || user?.email || "H")
-                  .charAt(0)
-                  .toUpperCase()}
+                {avatarUrl ? (
+                  <img src={avatarUrl} alt="" />
+                ) : (
+                  (user?.name || user?.email || "H")
+                    .charAt(0)
+                    .toUpperCase()
+                )}
               </div>
 
               <div>
@@ -595,7 +738,8 @@ function Dashboard() {
               className="logout-button"
               onClick={logout}
             >
-              Log Out
+              <NavIcon name="logout" />
+              <span className="nav-label">Log Out</span>
             </button>
           </div>
         </div>
@@ -613,12 +757,21 @@ function Dashboard() {
           <CanvasIntegration />
         )}
 
+        {activeView === "settings" && (
+          <Settings
+            theme={theme}
+            onThemeChange={chooseTheme}
+            sidebarCollapsed={sidebarCollapsed}
+            onToggleSidebar={toggleSidebar}
+          />
+        )}
+
         {/* Dedicated AI Chat Page */}
         {activeView === "ai" && (
           <section className="full-ai-view">
             <div className="calendar-header">
               <div>
-                <h1>AI Chat</h1>
+                <h1>Omni AI</h1>
                 <p>
                   Get personalized task recommendations
                   and generate study schedules.
@@ -691,6 +844,12 @@ function Dashboard() {
                               ? "calendar-day dashboard-current-day"
                               : "calendar-day"
                           }
+                          title={day ? "Double-click to add a task on this day" : undefined}
+                          onDoubleClick={(event) => {
+                            if (day && !isOnButton(event)) {
+                              openAddTaskModal(toDateKey(calendarYear, calendarMonth, day));
+                            }
+                          }}
                         >
                           {day && (
                             <>
@@ -786,11 +945,10 @@ function Dashboard() {
           <section className="full-todo-view">
             <div className="calendar-header">
               <div>
-                <h1>Prioritized To-Do List</h1>
+                <h1>To-Do List</h1>
 
                 <p>
-                  Tasks returned by the backend
-                  in prioritized order.
+                  Your tasks, highest priority first.
                 </p>
               </div>
 
@@ -814,9 +972,38 @@ function Dashboard() {
           <CalendarView
             refreshKey={taskRefreshKey}
             onEditTask={openEditTaskModal}
+            onAddTaskForDate={openAddTaskModal}
           />
         )}
       </main>
+
+      {/* Corner Omni AI on pages without the chat */}
+      {!["dashboard", "ai"].includes(activeView) && (
+        <div className="omni-buddy">
+          {miniChatOpen && (
+            <div className="omni-buddy-panel">
+              {renderAiChat({ onClose: () => setMiniChatOpen(false) })}
+            </div>
+          )}
+
+          <button
+            type="button"
+            className={
+              miniChatOpen
+                ? "omni-buddy-button omni-buddy-button--open"
+                : "omni-buddy-button"
+            }
+            onClick={() => setMiniChatOpen((open) => !open)}
+            aria-expanded={miniChatOpen}
+            aria-label={
+              miniChatOpen ? "Close Omni AI chat" : "Ask Omni AI"
+            }
+            title="Ask Omni AI"
+          >
+            <OmniSprite motion="lively" />
+          </button>
+        </div>
+      )}
 
       {/* ADD TASK MODAL */}
       {(showAddTask || isAddTaskClosing) && (
@@ -860,6 +1047,7 @@ function Dashboard() {
 
             <AddTask
               task={editingTask}
+              initialDate={newTaskDate}
               onTaskSaved={handleTaskSaved}
             />
           </div>

@@ -2786,3 +2786,7 @@ input.add-task-all-day-switch:not(:checked) {
 .dashboard-page:not(.dark-mode) .sidebar-logo span {
   color: #7267d9;
 }
+/* keep the AI's line breaks and "- " list items on their own lines */
+.chat-message p {
+  white-space: pre-wrap;
+}

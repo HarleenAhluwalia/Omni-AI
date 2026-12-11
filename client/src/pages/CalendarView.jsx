@@ -1,16 +1,20 @@
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../context/AuthContext";
+import { toDateKey } from "../utils/dateKey.js";
+import ConflictReview from "./ConflictReview";
+import NavIcon from "./NavIcon";
 
 function CalendarView({
   refreshKey = 0,
   onEditTask,
+  onAddTaskForDate,
 }) {
   const { user, token } = useAuth();
 
   const today = new Date();
 
   const [currentDate, setCurrentDate] = useState(
-    new Date(today.getUTCFullYear(), today.getUTCMonth(), 1)
+    new Date(today.getFullYear(), today.getMonth(), 1)
   );
 
   const [tasks, setTasks] = useState([]);
@@ -178,9 +182,10 @@ function CalendarView({
     }
 
     return (
-      day === today.getUTCDate() &&
-      month === today.getUTCMonth() &&
-      year === today.getUTCFullYear()
+      // "today" is the student's own day; only all-day due dates are UTC days
+      day === today.getDate() &&
+      month === today.getMonth() &&
+      year === today.getFullYear()
     );
   };
 
@@ -300,152 +305,118 @@ function CalendarView({
     );
   };
 
-  const handleResolveConflict = async () => {
-    if (!user?.id) {
-      setMessage(
-        "You must be logged in to resolve schedule conflicts."
-      );
-      return;
-    }
-
-    let conflictingPair = null;
-
-    for (
-      let i = 0;
-      i < schedules.length;
-      i += 1
-    ) {
-      for (
-        let j = i + 1;
-        j < schedules.length;
-        j += 1
-      ) {
-        if (
-          schedulesConflict(
-            schedules[i],
-            schedules[j]
-          )
-        ) {
-          conflictingPair = {
-            scheduleA: schedules[i],
-            scheduleB: schedules[j],
-          };
-
-          break;
+  // every pair of overlapping study blocks, oldest first
+  const conflictPairs = useMemo(() => {
+    const pairs = [];
+    for (let i = 0; i < schedules.length; i += 1) {
+      for (let j = i + 1; j < schedules.length; j += 1) {
+        if (schedulesConflict(schedules[i], schedules[j])) {
+          pairs.push([schedules[i], schedules[j]]);
         }
       }
-
-      if (conflictingPair) {
-        break;
-      }
     }
+    return pairs;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [schedules]);
 
-    if (!conflictingPair) {
-      setResolutionMessage(
-        "No scheduling conflicts were found."
-      );
+  const conflictIds = useMemo(
+    () => new Set(conflictPairs.flat().map((schedule) => schedule.id)),
+    [conflictPairs]
+  );
+
+  // conflictReview: { pair, result, error } while the review panel is open
+  const [conflictReview, setConflictReview] = useState(null);
+
+  const requestResolution = (pair, preview) =>
+    fetch(`${import.meta.env.VITE_API_URL}/schedules/resolve-conflict`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        schedule_a_id: pair[0].id,
+        schedule_b_id: pair[1].id,
+        available_minutes: 60,
+        increment_minutes: 30,
+        preview,
+      }),
+    }).then(async (response) => ({
+      ok: response.ok,
+      result: await response.json(),
+    }));
+
+  // step 1: show what would change, without saving
+  const handleResolveConflict = async () => {
+    if (!user?.id) {
+      setMessage("You must be logged in to resolve schedule conflicts.");
       return;
     }
+
+    const pair = conflictPairs[0];
+    if (!pair) {
+      setResolutionMessage("No scheduling conflicts were found.");
+      return;
+    }
+
+    setResolutionMessage("");
+    setConflictReview({ pair, result: null, error: "" });
 
     try {
       setResolving(true);
-      setResolutionMessage("");
+      const { ok, result } = await requestResolution(pair, true);
+      setConflictReview({
+        pair,
+        result: result.data ?? null,
+        error: ok ? "" : result.error || "Could not check this conflict.",
+      });
+    } catch {
+      setConflictReview({ pair, result: null, error: "Could not reach the server." });
+    } finally {
+      setResolving(false);
+    }
+  };
 
-      const response = await fetch(
-        `${import.meta.env.VITE_API_URL
-        }/schedules/resolve-conflict`,
-        {
-          method: "POST",
+  // step 2: the student approved the change
+  const applyConflictResolution = async () => {
+    const pair = conflictReview?.pair;
+    if (!pair) return;
 
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
+    try {
+      setResolving(true);
+      const { ok, result } = await requestResolution(pair, false);
 
-          body: JSON.stringify({
-            user_id: user.id,
+      // the blocks stopped overlapping since the preview (changed elsewhere)
+      if (ok && result.data?.conflict === false) {
+        setConflictReview(null);
+        setResolutionMessage("These blocks no longer overlap. The calendar is up to date.");
+        return;
+      }
 
-            schedule_a_id:
-              conflictingPair.scheduleA.id,
+      if (!ok || !result.data?.updatedSchedule) {
+        setConflictReview((review) => ({
+          ...review,
+          error: result.error || "Could not resolve schedule conflict.",
+        }));
+        return;
+      }
 
-            schedule_b_id:
-              conflictingPair.scheduleB.id,
+      const { updatedSchedule, originalMoveTask } = result.data;
 
-            available_minutes: 60,
-            increment_minutes: 30,
-          }),
-        }
+      setSchedules((current) =>
+        current.map((schedule) =>
+          schedule.id === updatedSchedule.id
+            ? { ...schedule, ...updatedSchedule }
+            : schedule
+        )
       );
-
-      const result =
-        await response.json();
-
-      if (!response.ok) {
-        throw new Error(
-          result.error ||
-          "Could not resolve schedule conflict."
-        );
-      }
-
-      const resolution =
-        result.data;
-
-      if (resolution.updatedSchedule) {
-        setSchedules((currentSchedules) =>
-          currentSchedules.map(
-            (schedule) => {
-              if (
-                schedule.id ===
-                resolution.updatedSchedule.id
-              ) {
-                return {
-                  ...schedule,
-                  ...resolution.updatedSchedule,
-                };
-              }
-
-              return schedule;
-            }
-          )
-        );
-      }
-
-      if (
-        resolution.originalMoveTask &&
-        resolution.updatedSchedule
-      ) {
-        const oldTime =
-          formatScheduleTime(
-            resolution.originalMoveTask
-          );
-
-        const newTime =
-          formatScheduleTime(
-            resolution.updatedSchedule
-          );
-
-        setResolutionMessage(
-          `Schedule adjusted: ${resolution.originalMoveTask.title
-          } moved from ${oldTime} to ${newTime}. ${resolution.reason
-          }.`
-        );
-      } else {
-        setResolutionMessage(
-          "The scheduling conflict was resolved."
-        );
-      }
-
+      setConflictReview(null);
+      setResolutionMessage(
+        `Moved ${originalMoveTask.title} to ${formatScheduleTime(updatedSchedule)}.`
+      );
       setMessage("");
-    } catch (error) {
-      console.error(
-        "Conflict resolution failed:",
-        error
-      );
-
-      setMessage(
-        error.message ||
-        "Could not resolve schedule conflict."
-      );
+    } catch {
+      setConflictReview((review) => ({ ...review, error: "Could not reach the server." }));
     } finally {
       setResolving(false);
     }
@@ -471,40 +442,58 @@ function CalendarView({
     <section className="calendar-page">
 
       <div className="calendar-view-header">
-
-        <div>
-          <h1>{monthLabel}</h1>
-
-          <p>
-            View tasks and schedule information returned
-            from the backend.
-          </p>
-        </div>
-
-        <div className="calendar-navigation">
-          <button onClick={previousMonth}>
-            Previous
-          </button>
-
-          <button onClick={goToToday}>
+        <div className="calendar-header-side">
+          <button type="button" className="calendar-today-button" onClick={goToToday}>
             Today
           </button>
+        </div>
+
+        <div className="calendar-month-nav">
+          <button
+            type="button"
+            className="calendar-arrow"
+            onClick={previousMonth}
+            aria-label="Previous month"
+          >
+            <NavIcon name="chevronLeft" />
+          </button>
+
+          <div className="calendar-month-title">
+            <h1>{monthLabel}</h1>
+            <p>Double-click a day to add a task.</p>
+          </div>
 
           <button
             type="button"
-            onClick={handleResolveConflict}
-            disabled={resolving}
+            className="calendar-arrow"
+            onClick={nextMonth}
+            aria-label="Next month"
           >
-            {resolving
-              ? "Resolving..."
-              : "Resolve Conflict"}
-          </button>
-
-          <button onClick={nextMonth}>
-            Next
+            <NavIcon name="chevronRight" />
           </button>
         </div>
 
+        <div className="calendar-header-side calendar-header-side--end">
+          <button
+            type="button"
+            className={
+              conflictPairs.length > 0
+                ? "calendar-conflict-button calendar-conflict-button--active"
+                : "calendar-conflict-button"
+            }
+            onClick={handleResolveConflict}
+            disabled={resolving || conflictPairs.length === 0}
+            title={
+              conflictPairs.length > 0
+                ? "Review overlapping study blocks before anything changes"
+                : "No overlapping study blocks"
+            }
+          >
+            {conflictPairs.length > 0
+              ? `Resolve conflicts (${conflictPairs.length})`
+              : "No conflicts"}
+          </button>
+        </div>
       </div>
 
       {loading && (
@@ -558,6 +547,12 @@ function CalendarView({
                   ? "full-calendar-day current-day"
                   : "full-calendar-day"
               }
+              title={day ? "Double-click to add a task on this day" : undefined}
+              onDoubleClick={(event) => {
+                if (day && !event.target.closest("button")) {
+                  onAddTaskForDate?.(toDateKey(year, month, day));
+                }
+              }}
             >
               {day && (
                 <>
@@ -576,7 +571,7 @@ function CalendarView({
                           key={`schedule-${schedule.id}`}
                           className={`calendar-task-chip calendar-schedule-chip ${getPriorityClass(
                             scheduledTask || {}
-                          )}`}
+                          )}${conflictIds.has(schedule.id) ? " calendar-schedule-chip--conflict" : ""}`}
                           onClick={() => {
                             if (scheduledTask) {
                               onEditTask?.(scheduledTask);
@@ -620,6 +615,16 @@ function CalendarView({
 
       </div>
 
+      {conflictReview && (
+        <ConflictReview
+          result={conflictReview.result}
+          error={conflictReview.error}
+          applying={resolving && Boolean(conflictReview.result)}
+          remaining={conflictPairs.length}
+          onApply={applyConflictResolution}
+          onCancel={() => setConflictReview(null)}
+        />
+      )}
     </section>
   );
 }

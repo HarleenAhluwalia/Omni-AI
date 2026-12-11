@@ -3,10 +3,12 @@ const { EVENTS, logSecurityEvent } = require("../utils/securityLogger");
 
 const JWT_SECRET = process.env.JWT_SECRET || "dev_only_secret_change_me";
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || "1h";
+// "Remember me" on the login page asks for a longer session
+const REMEMBER_ME_EXPIRES_IN = process.env.REMEMBER_ME_EXPIRES_IN || "30d";
 
-function signToken(user) {
+function signToken(user, { remember = false } = {}) {
   return jwt.sign({ sub: user.id, email: user.email }, JWT_SECRET, {
-    expiresIn: JWT_EXPIRES_IN,
+    expiresIn: remember ? REMEMBER_ME_EXPIRES_IN : JWT_EXPIRES_IN,
   });
 }
 
