@@ -212,6 +212,9 @@ describe("SCRUM-383: interactive Task List CRUD", () => {
     );
 
     expect(window.confirm).toHaveBeenCalledTimes(1);
+    expect(window.confirm).toHaveBeenCalledWith(
+      expect.stringContaining(task.title)
+    );
     expect(screen.getByText("Study for midterm")).toBeTruthy();
     expect(fetch).toHaveBeenCalledTimes(1); // only the initial load, no DELETE
   });
