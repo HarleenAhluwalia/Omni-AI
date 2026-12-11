@@ -110,4 +110,159 @@ describe("Dummy Canvas Assignment Processing", () => {
             "estimated_effort_minutes"
         );
     });
+
+    // ==========================================
+    // SCRUM-355: Expand Automated Test Coverage
+    // Nicholas Kim - Sprint 6
+    // ==========================================
+
+    // START HERE
+
+    // Assignment data validation
+
+    test("rejects null assignment data", () => {
+        expect(() =>
+            convertCanvasAssignmentToTask(null)
+        ).toThrow("Assignment data is required");
+    });
+
+    test("rejects non-object assignment data", () => {
+        expect(() =>
+            convertCanvasAssignmentToTask("invalid")
+        ).toThrow("Assignment data is required");
+    });
+
+
+    // Assignment and course ID validation
+
+    test("rejects invalid assignment IDs", () => {
+        const assignment = {
+            ...getAssignmentById(101),
+            id: "101",
+        };
+
+        expect(() =>
+            convertCanvasAssignmentToTask(assignment)
+        ).toThrow("Valid assignment and course IDs are required");
+    });
+
+    test("rejects invalid course IDs", () => {
+        const assignment = {
+            ...getAssignmentById(101),
+            courseId: 1.5,
+        };
+
+        expect(() =>
+            convertCanvasAssignmentToTask(assignment)
+        ).toThrow("Valid assignment and course IDs are required");
+    });
+
+
+    // Due date validation
+
+    test("rejects missing assignment due dates", () => {
+        const assignment = {
+            ...getAssignmentById(101),
+            dueDate: undefined,
+        };
+
+        expect(() =>
+            convertCanvasAssignmentToTask(assignment)
+        ).toThrow("Valid assignment due date is required");
+    });
+
+    test("rejects incorrectly formatted due dates", () => {
+        const assignment = {
+            ...getAssignmentById(101),
+            dueDate: "10/20/2026",
+        };
+
+        expect(() =>
+            convertCanvasAssignmentToTask(assignment)
+        ).toThrow("Valid assignment due date is required");
+    });
+
+    test("rejects nonexistent calendar dates", () => {
+        const assignment = {
+            ...getAssignmentById(101),
+            dueDate: "2026-02-30",
+        };
+
+        expect(() =>
+            convertCanvasAssignmentToTask(assignment)
+        ).toThrow("Valid assignment due date is required");
+    });
+
+
+    // Assignment points validation
+
+    test("rejects non-numeric assignment points", () => {
+        const assignment = {
+            ...getAssignmentById(101),
+            points: "100",
+        };
+
+        expect(() =>
+            convertCanvasAssignmentToTask(assignment)
+        ).toThrow("Valid assignment points are required");
+    });
+
+    test("rejects infinite assignment points", () => {
+        const assignment = {
+            ...getAssignmentById(101),
+            points: Infinity,
+        };
+
+        expect(() =>
+            convertCanvasAssignmentToTask(assignment)
+        ).toThrow("Valid assignment points are required");
+    });
+
+    test("accepts zero assignment points", () => {
+        const assignment = {
+            ...getAssignmentById(101),
+            points: 0,
+        };
+
+        const result = convertCanvasAssignmentToTask(assignment);
+
+        expect(result.task.point_value).toBe(0);
+    });
+
+
+    // Description validation and preservation
+
+    test("rejects invalid description types during updates", () => {
+        const assignment = {
+            ...getAssignmentById(101),
+            description: 123,
+        };
+
+        expect(() =>
+            convertCanvasAssignmentToUpdates(assignment)
+        ).toThrow("Description must be a string or null");
+    });
+
+    test("does not overwrite descriptions when omitted", () => {
+        const assignment = {
+            ...getAssignmentById(101),
+        };
+
+        delete assignment.description;
+
+        const result = convertCanvasAssignmentToUpdates(assignment);
+
+        expect(result.updates).not.toHaveProperty("description");
+    });
+
+    test("allows descriptions to be cleared with null", () => {
+        const assignment = {
+            ...getAssignmentById(101),
+            description: null,
+        };
+
+        const result = convertCanvasAssignmentToUpdates(assignment);
+
+        expect(result.updates.description).toBeNull();
+    });
 });
