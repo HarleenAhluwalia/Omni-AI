@@ -159,8 +159,8 @@ function CalendarView({
   const goToToday = () => {
     setCurrentDate(
       new Date(
-        today.getUTCFullYear(),
-        today.getUTCMonth(),
+        today.getFullYear(),
+        today.getMonth(),
         1
       )
     );
