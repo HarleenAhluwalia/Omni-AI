@@ -39,6 +39,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   vi.clearAllMocks();
 });
 
@@ -172,7 +173,27 @@ describe("SCRUM-383: interactive Task List CRUD", () => {
     );
   });
 
-  it("deletes a task and removes it from the list", async () => {
+  it("keeps the task when deletion is canceled", async () => {
+    const confirmDelete = vi
+      .spyOn(window, "confirm")
+      .mockReturnValue(false);
+    fetch.mockResolvedValue(response({ data: [task] }));
+
+    mount();
+    await screen.findByText(task.title);
+    fetch.mockClear();
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+    expect(confirmDelete).toHaveBeenCalledWith(
+      expect.stringContaining(task.title)
+    );
+    expect(fetch).not.toHaveBeenCalled();
+    expect(screen.getByText(task.title)).toBeTruthy();
+  });
+
+  it("deletes a task and removes it from the list after confirmation", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
     fetch
       .mockResolvedValueOnce(response({ data: [task] }))
       .mockResolvedValueOnce(response({ data: task }));
@@ -230,6 +251,7 @@ describe("SCRUM-383: interactive Task List CRUD", () => {
   });
 
   it("preserves a task when deletion fails", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
     fetch
       .mockResolvedValueOnce(response({ data: [task] }))
       .mockResolvedValueOnce(

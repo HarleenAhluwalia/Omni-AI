@@ -91,7 +91,12 @@ function TaskList({
     [tasks, currentPage]
   );
 
-  const handleDelete = async (taskId) => {
+  const handleDelete = async (task) => {
+    if (!window.confirm(`Delete the task “${task.title}”?`)) {
+      return;
+    }
+
+    const taskId = task.id;
     try {
       const response = await fetch(
         `${import.meta.env.VITE_API_URL}/tasks/${taskId}`,
@@ -284,7 +289,7 @@ function TaskList({
                 type="button"
                 className="task-delete-button"
                 onClick={() =>
-                  handleDelete(task.id)
+                  handleDelete(task)
                 }
               >
                 Delete
