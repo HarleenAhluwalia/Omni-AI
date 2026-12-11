@@ -1,0 +1,13 @@
+.study-timer { max-width: 760px; margin: 24px auto; padding: 0 16px; }
+.study-timer-card { --timer-surface: #fff; --timer-track: #e8e5f2; background: var(--timer-surface); border: 1px solid #aaa5bb; border-radius: 16px; padding: 24px; text-align: center; }
+.dark-mode .study-timer-card { --timer-surface: #252334; --timer-track: #454258; color: #f5f3ff; }
+.study-timer-controls, .study-timer form { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; align-items: end; }
+.study-timer button { font: inherit; padding: 10px 16px; border: 1px solid #8b82b9; border-radius: 8px; background: var(--timer-surface); color: inherit; cursor: pointer; }
+.study-timer button[aria-pressed='true'], .study-timer .study-primary { background: #6254c4; color: white; }
+.study-timer button:disabled { opacity: .55; cursor: not-allowed; }
+.study-timer-ring { width: min(230px, 100%); aspect-ratio: 1; margin: 24px auto; border-radius: 50%; background: conic-gradient(#7267d9 var(--progress), var(--timer-track) 0); display: grid; place-items: center; }
+.study-timer-ring > div { width: 90%; aspect-ratio: 1; border-radius: 50%; background: var(--timer-surface); display: flex; flex-direction: column; justify-content: center; }
+.study-timer-ring span { font-size: clamp(32px, 7vw, 48px); font-variant-numeric: tabular-nums; font-weight: bold; }
+.study-timer form label { display: grid; gap: 6px; text-align: left; }
+.study-timer input[type='number'] { width: 110px; padding: 9px; border: 1px solid #8b82b9; border-radius: 6px; background: var(--timer-surface); color: inherit; }
+.study-sound { display: inline-flex; align-items: center; gap: 8px; margin-top: 20px; }
