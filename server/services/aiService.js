@@ -131,7 +131,45 @@ function describeNow(timeZone, now = new Date()) {
   }).format(now);
 }
 
-function buildTaskContext(tasks) {
+// A stored time as the student reads it. All-day due dates are a UTC calendar
+// day (end of day UTC), so they are shown as that day, never as a clock time.
+function describeWhen(iso, timeZone, allDay = false) {
+  const date = iso ? new Date(iso) : null;
+  if (!date || Number.isNaN(date.getTime())) return "Unknown";
+
+  const day = { weekday: "long", month: "short", day: "numeric", year: "numeric" };
+  if (allDay) {
+    return `${new Intl.DateTimeFormat("en-US", { ...day, timeZone: "UTC" }).format(date)} (all day)`;
+  }
+  return new Intl.DateTimeFormat("en-US", {
+    ...day,
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone,
+  }).format(date);
+}
+
+const timeOnly = (iso, timeZone) =>
+  new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone }).format(
+    new Date(iso)
+  );
+
+// Study blocks already on the student's calendar, in their time zone.
+function buildScheduleContext(schedules, timeZone) {
+  if (!schedules.length) {
+    return "No study blocks are scheduled in the next 14 days.";
+  }
+
+  return schedules
+    .map(
+      (block) =>
+        `- ${describeWhen(block.start_time, timeZone)} to ${timeOnly(block.end_time, timeZone)}: ` +
+        `${block.task_title || "Study block"}`
+    )
+    .join("\n");
+}
+
+function buildTaskContext(tasks, timeZone = "UTC") {
   if (!tasks.length) {
     return "The user currently has no incomplete tasks.";
   }
@@ -142,7 +180,9 @@ function buildTaskContext(tasks) {
 Task ${index + 1}
 Task ID: ${task.id}
 Title: ${task.title}
-Due Date: ${task.due_date ?? "Unknown"}
+Due: ${describeWhen(task.due_date, timeZone, task.has_due_time === false)}${
+        task.start_time ? `\nStarts: ${describeWhen(task.start_time, timeZone)}` : ""
+      }
 User Priority: ${task.priority ?? "Unknown"}
 Point Value: ${task.point_value ?? "Unknown"}
 Estimated Effort: ${
@@ -174,6 +214,7 @@ Available Time: ${
 }
 
 // options.timeZone: the student's IANA zone (default UTC)
+// options.schedules: study blocks on the student's calendar ({ start_time, end_time, task_title })
 // options.addTask(input): saves a task and returns a short result for Claude;
 //   when given, chat mode can add tasks to the calendar.
 async function askAI(
@@ -187,7 +228,9 @@ async function askAI(
     throw new Error("Invalid response mode.");
   }
 
-  const taskContext = buildTaskContext(tasks);
+  const timeZone = options.timeZone || "UTC";
+  const taskContext = buildTaskContext(tasks, timeZone);
+  const scheduleContext = buildScheduleContext(options.schedules || [], timeZone);
 
   const formatInstruction =
     responseMode === "schedule"
@@ -226,7 +269,6 @@ No tables, links, images, code blocks or nested lists.
 Do not include chain-of-thought.
 `;
 
-  const timeZone = options.timeZone || "UTC";
   const canAddTasks =
     responseMode === "text" && typeof options.addTask === "function";
 
@@ -274,14 +316,21 @@ ${SYSTEM_PROMPT}
 ${formatInstruction}
 ${calendarInstruction}
 Current date and time for the student: ${describeNow(timeZone)} (${timeZone}).
-Task due dates above are stored in UTC. When you mention a date or time, write it
-in the student's time zone (e.g. "Friday, Dec 4 at 5:00 PM"); never show UTC or ISO timestamps.
+Every date and time below is already in the student's time zone: repeat them as
+written, never convert them or show UTC or ISO timestamps. An item marked "(all day)"
+has no time; never give it one.
+The student's calendar is their tasks plus their scheduled study blocks. When asked
+what is on a day, include both.
 
 Current Omni AI Task Information
 
 Available Study Time: ${availableMinutes} minutes
 
 ${taskContext}
+
+Scheduled Study Blocks (next 14 days)
+
+${scheduleContext}
 `,
 
     messages,
@@ -375,5 +424,8 @@ ${taskContext}
 
 module.exports = {
   askAI,
+  describeWhen,
+  buildTaskContext,
+  buildScheduleContext,
   ADD_TASK_TOOL,
 };

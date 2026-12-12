@@ -98,6 +98,40 @@ function isAiTimeout(error) {
   );
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Study blocks from yesterday through the next 14 days, for Omni AI's view of
+ * the calendar. A failed load just leaves them out; chat still works.
+ * shortcut: loads all of the user's blocks and filters here; add a date filter
+ * in the query if a student ever has thousands.
+ */
+async function loadUpcomingSchedules(userId, now = Date.now()) {
+  try {
+    const { data, error } = await supabase
+      .from("schedules")
+      .select("start_time, end_time, status, tasks ( title )")
+      .eq("user_id", userId)
+      .order("start_time", { ascending: true });
+
+    if (error || !Array.isArray(data)) return [];
+
+    return data
+      .filter((block) => {
+        const start = new Date(block.start_time).getTime();
+        const end = new Date(block.end_time).getTime();
+        return end >= now - DAY_MS && start <= now + 14 * DAY_MS;
+      })
+      .map((block) => ({
+        start_time: block.start_time,
+        end_time: block.end_time,
+        task_title: block.tasks?.title || null,
+      }));
+  } catch {
+    return [];
+  }
+}
+
 /**
  * AI Chat Controller
  */
@@ -202,6 +236,8 @@ const chat = async (req, res) => {
         id,
         title,
         due_date,
+        has_due_time,
+        start_time,
         priority,
         point_value,
         estimated_effort_minutes,
@@ -269,6 +305,7 @@ const chat = async (req, res) => {
      * Generate AI response.
      */
     const createdTasks = [];
+    const schedules = await loadUpcomingSchedules(userId);
 
     const response = await askAI(
       message.trim(),
@@ -277,6 +314,7 @@ const chat = async (req, res) => {
       response_mode,
       {
         timeZone,
+        schedules,
         addTask:
           response_mode === "text"
             ? makeAddTask({ userId, timeZone, created: createdTasks })
