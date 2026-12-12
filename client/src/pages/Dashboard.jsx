@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import AddTask from "./AddTask";
+import StudyTimer from "./StudyTimer";
 import TaskList from "./TaskList";
 import PrioritizedTodo from "./PrioritizedTodo";
 import CalendarView from "./CalendarView";
@@ -34,6 +35,7 @@ const NAV_ITEMS = [
   ["dashboard", "Dashboard", "dashboard"],
   ["todo", "To-Do List", "todo"],
   ["calendar", "Calendar", "calendar"],
+  ["timer", "Study Timer", "timer"],
   ["ai", "Omni AI", "ai"],
   ["preferences", "Preferences", "preferences"],
   ["canvas", "Canvas Integration", "canvas"],
@@ -747,6 +749,11 @@ function Dashboard() {
 
       {/* MAIN CONTENT */}
       <main className="dashboard-main">
+        {/* Study Timer */}
+        <div hidden={activeView !== "timer"}>
+          <StudyTimer />
+        </div>
+        
         {/* Preferences */}
         {activeView === "preferences" && (
           <Preferences />

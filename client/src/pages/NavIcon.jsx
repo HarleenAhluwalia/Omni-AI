@@ -85,6 +85,15 @@ const PATHS = {
       <circle cx="12" cy="12" r="3" />
     </>
   ),
+  timer: (
+      <>
+        <circle cx="12" cy="13" r="8" />
+        <path d="M12 9v4l3 2" />
+        <path d="M9 2h6" />
+        <path d="M12 2v3" />
+        <path d="m18 5 2 2" />
+      </>
+    ),
   check: <path d="M20 6 9 17l-5-5" />,
   undo: (
     <>
