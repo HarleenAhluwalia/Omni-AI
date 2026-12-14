@@ -6,9 +6,31 @@ import {
   canvasRequest,
   importableAssignmentPairs,
 } from "../api/canvasApi";
+import NavIcon from "./NavIcon";
 import "./CanvasIntegration.css";
 
 const API_URL = import.meta.env.VITE_API_URL;
+
+const STATUS_LABELS = {
+  locked: "Locked",
+  imported: "Imported",
+  pending: "Not imported",
+};
+
+// Canvas dates are plain "YYYY-MM-DD"; build them as local dates so the day never shifts.
+function formatDueDate(value) {
+  if (!value) return "No deadline";
+
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return `Due ${value}`;
+
+  const [, year, month, day] = match.map(Number);
+  return `Due ${new Date(year, month - 1, day).toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  })}`;
+}
 
 function CanvasIntegration() {
   const { token } = useAuth();
@@ -212,248 +234,191 @@ const getResultCount = (key) => {
       <div className="canvas-integration-header">
         <div>
           <h1>Canvas Integration</h1>
-          <p>
-            Import simulated Canvas assignments into Omni AI.
+          <p>Import simulated Canvas assignments into Omni AI.</p>
+        </div>
+        <span className="canvas-integration-badge">Simulated Canvas</span>
+      </div>
+
+      <div className="canvas-integration-card canvas-integration-connection">
+        <span className="canvas-integration-icon">
+          <NavIcon name="canvas" />
+        </span>
+
+        <div className="canvas-integration-connection-text">
+          <h2>Canvas connection</h2>
+          <p className="canvas-integration-status">
+            <span
+              className={`canvas-integration-dot ${connected ? "connected" : ""}`}
+            />
+            {connected ? "Connected" : "Not connected"}
           </p>
         </div>
 
-        <span className="canvas-integration-badge">
-          SIMULATED CANVAS
-        </span>
+        <button
+          type="button"
+          className={`settings-button ${
+            connected ? "" : "settings-button--primary"
+          }`}
+          onClick={handleConnect}
+          disabled={loading || importing}
+        >
+          {loading
+            ? "Connecting..."
+            : connected
+            ? "Disconnect"
+            : "Connect Canvas"}
+        </button>
       </div>
 
-      <div className="canvas-integration-card">
-        <div className="canvas-integration-connect-row">
-          <div>
-            <h2>Canvas Connection</h2>
+      {message && (
+        <p className="canvas-integration-notice" role="status">
+          {message}
+        </p>
+      )}
 
-            <p>
-              {connected
-                ? "Connected to the backend Canvas simulation."
-                : "Connect to load available simulated courses."}
-            </p>
+      {error && (
+        <p
+          className="canvas-integration-notice canvas-integration-notice--error"
+          role="alert"
+        >
+          {error}
+        </p>
+      )}
 
-            <div className="canvas-integration-status">
-              <span
-                className={`canvas-integration-dot ${
-                  connected ? "connected" : ""
-                }`}
-              />
+      {syncResult && (
+        <div className="canvas-integration-card">
+          <h2>Latest sync</h2>
 
-              {connected ? "Connected" : "Not Connected"}
+          <dl className="canvas-integration-stats">
+            {[
+              ["Total imported", "imported"],
+              ["Updated", "updated"],
+              ["Skipped", "skipped"],
+              ["Failed", "failed"],
+            ].map(([label, key]) => (
+              <div key={key}>
+                <dt>{label}</dt>
+                <dd>{getResultCount(key)}</dd>
+              </div>
+            ))}
+          </dl>
+
+          {syncResult.failed.length > 0 && (
+            <div className="canvas-integration-failures">
+              <h3>Failed assignments</h3>
+
+              {syncResult.failed.map((item, index) => (
+                <p key={`${item.assignment_id}-${index}`}>
+                  Assignment {item.assignment_id}:{" "}
+                  {item.reason || "Unknown failure"}
+                </p>
+              ))}
             </div>
-          </div>
-
-          <button
-            type="button"
-            className={
-              connected
-                ? "canvas-integration-disconnect"
-                : "canvas-integration-primary"
-            }
-            onClick={handleConnect}
-            disabled={loading || importing}
-          >
-            {loading
-              ? "Connecting..."
-              : connected
-              ? "Disconnect Canvas"
-              : "Connect Canvas"}
-          </button>
+          )}
         </div>
-      </div>
+      )}
 
       <div className="canvas-integration-card">
         <div className="canvas-integration-section-header">
-          <div>
-            <h2>Courses & Assignments</h2>
-            <p>
-              Select assignments to synchronize with Omni AI.
-            </p>
-          </div>
+          <h2>Courses & assignments</h2>
 
-          <button
-            type="button"
-            className="canvas-integration-primary"
-            onClick={handleImportAll}
-            disabled={
-              !connected ||
-              importing ||
-              loading ||
-              importablePairs.length === 0
-            }
-          >
-            {importing ? "Importing..." : "Import All"}
-          </button>
+          {connected && courses.length > 0 && (
+            <div className="canvas-integration-toolbar">
+              <select
+                aria-label="Filter by class"
+                value={selectedCourse}
+                onChange={(event) => setSelectedCourse(event.target.value)}
+              >
+                <option value="all">All classes</option>
+
+                {courses.map((course) => (
+                  <option key={course.id} value={String(course.id)}>
+                    {course.name}
+                  </option>
+                ))}
+              </select>
+
+              <button
+                type="button"
+                className="settings-button settings-button--primary"
+                onClick={handleImportAll}
+                disabled={
+                  importing || loading || importablePairs.length === 0
+                }
+              >
+                {importing ? "Importing..." : "Import all"}
+              </button>
+            </div>
+          )}
         </div>
 
-        <label className="canvas-integration-filter">
-          Filter by Class
-
-          <select
-            value={selectedCourse}
-            onChange={(event) =>
-              setSelectedCourse(event.target.value)
-            }
-            disabled={!connected}
-          >
-            <option value="all">All Classes</option>
-
-            {courses.map((course) => (
-              <option
-                key={course.id}
-                value={String(course.id)}
-              >
-                {course.name}
-              </option>
-            ))}
-          </select>
-        </label>
-
         {!connected ? (
-          <div className="canvas-integration-empty">
-            Connect Canvas to view assignments.
-          </div>
+          <p className="canvas-integration-empty">
+            Connect Canvas to see your courses and choose what to import.
+          </p>
         ) : courses.length === 0 ? (
-          <div className="canvas-integration-empty">
-            No courses available.
-          </div>
+          <p className="canvas-integration-empty">No courses available.</p>
         ) : (
-          visibleCourses.map((course) => (
-            <div
-              className="canvas-integration-course"
-              key={course.id}
-            >
-              <div className="canvas-integration-course-header">
-                <h3>{course.name}</h3>
-                <span>
-                  {course.assignments?.length || 0} Assignments
-                </span>
-              </div>
+          visibleCourses.map((course) => {
+            const assignments = course.assignments || [];
 
-              <div className="canvas-integration-table-wrap">
-                <div className="canvas-integration-table-head">
-                  <span>Assignment</span>
-                  <span>Due Date</span>
-                  <span>Points</span>
-                  <span>Status</span>
-                  <span>Action</span>
+            return (
+              <div className="canvas-integration-course" key={course.id}>
+                <div className="canvas-integration-course-header">
+                  <h3>{course.name}</h3>
+                  <span>
+                    {assignments.length}{" "}
+                    {assignments.length === 1 ? "assignment" : "assignments"}
+                  </span>
                 </div>
 
-                {(course.assignments || []).map(
-                  (assignment) => (
-                    <div
-                      className="canvas-integration-table-row"
-                      key={assignment.id}
-                    >
-                      <span className="canvas-integration-title">
-                        {assignment.title}
-                      </span>
+                <ul>
+                  {assignments.map((assignment) => {
+                    const status = assignment.locked
+                      ? "locked"
+                      : assignment.imported
+                      ? "imported"
+                      : "pending";
 
-                      <span>
-                        {assignment.due_date || "No deadline"}
-                      </span>
+                    return (
+                      <li key={assignment.id}>
+                        <div className="canvas-integration-assignment">
+                          <strong>{assignment.title}</strong>
+                          <span>
+                            {formatDueDate(assignment.due_date)}
+                            {assignment.points != null &&
+                              ` · ${assignment.points} points`}
+                          </span>
+                        </div>
 
-                      <span>{assignment.points ?? "—"}</span>
+                        <span
+                          className={`canvas-integration-pill canvas-integration-pill--${status}`}
+                        >
+                          {STATUS_LABELS[status]}
+                        </span>
 
-                      <span
-                        className={`canvas-integration-assignment-status ${
-                          assignment.locked
-                            ? "locked"
-                            : assignment.imported
-                            ? "imported"
-                            : "pending"
-                        }`}
-                      >
-                        {assignment.locked
-                          ? "Locked"
-                          : assignment.imported
-                          ? "Imported"
-                          : "Not Imported"}
-                      </span>
-
-                      <button
-                        type="button"
-                        className="canvas-integration-import"
-                        onClick={() =>
-                          handleSingleImport(course, assignment)
-                        }
-                        disabled={
-                          importing ||
-                          loading ||
-                          assignment.locked
-                        }
-                      >
-                        {assignment.locked
-                          ? "Locked"
-                          : assignment.imported
-                          ? "Sync Again"
-                          : "Import"}
-                      </button>
-                    </div>
-                  )
-                )}
+                        {!assignment.locked && (
+                          <button
+                            type="button"
+                            className="settings-button"
+                            aria-label={`${
+                              assignment.imported ? "Sync again" : "Import"
+                            }: ${assignment.title}`}
+                            onClick={() =>
+                              handleSingleImport(course, assignment)
+                            }
+                            disabled={importing || loading}
+                          >
+                            {assignment.imported ? "Sync again" : "Import"}
+                          </button>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
               </div>
-            </div>
-          ))
-        )}
-      </div>
-
-      <div className="canvas-integration-card">
-        <h2>Synchronization Results</h2>
-
-        <p>
-          Results returned by the Omni AI Canvas backend.
-        </p>
-
-        {message && (
-          <p className="canvas-integration-success" role="status">
-            {message}
-          </p>
-        )}
-
-        {error && (
-          <p className="canvas-integration-error" role="alert">
-            {error}
-          </p>
-        )}
-
-        {syncResult ? (
-          <>
-            <div className="canvas-integration-stats">
-              {[
-                ["Total Imported", "imported"],
-                ["Updated", "updated"],
-                ["Skipped", "skipped"],
-                ["Failed", "failed"],
-              ].map(([label, key]) => (
-                <div
-                  className="canvas-integration-stat"
-                  key={key}
-                >
-                  <strong>{getResultCount(key)}</strong>
-                  <span>{label}</span>
-                </div>
-              ))}
-            </div>
-
-            {syncResult.failed.length > 0 && (
-              <div className="canvas-integration-failures">
-                <h3>Failed Assignments</h3>
-
-                {syncResult.failed.map((item, index) => (
-                  <p key={`${item.assignment_id}-${index}`}>
-                    Assignment {item.assignment_id}:{" "}
-                    {item.reason || "Unknown failure"}
-                  </p>
-                ))}
-              </div>
-            )}
-          </>
-        ) : (
-          <div className="canvas-integration-empty">
-            No synchronization activity yet.
-          </div>
+            );
+          })
         )}
       </div>
     </section>

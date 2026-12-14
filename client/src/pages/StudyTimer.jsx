@@ -39,26 +39,63 @@ export default function StudyTimer() {
   }
   const total = (timer.mode === 'focus' ? timer.focus : timer.rest) * 60000;
   const progress = Math.max(0, Math.min(1, timer.remaining / total));
+  const paused = !running && timer.remaining < total;
+  const isFocus = timer.mode === 'focus';
+  const status = running ? 'Session in progress' : paused ? 'Paused' : timer.finished ? `Ready for ${isFocus ? 'focus' : 'a break'}` : 'Ready to start';
   return (
     <section className="study-timer">
-      <h1>Study Timer</h1><p>Focus on your work, then take a short break.</p>
-      <div className="study-timer-card">
-        <div className="study-timer-controls">
-          {['focus', 'break'].map(mode => <button key={mode} type="button" aria-pressed={timer.mode === mode} disabled={running} onClick={() => dispatch({ type: 'mode', mode })}>{mode === 'focus' ? 'Focus session' : 'Short break'}</button>)}
+      <div className="calendar-header">
+        <div>
+          <h1>Study Timer</h1>
+          <p>Focus on your work, then take a short break.</p>
         </div>
-        <div className="study-timer-ring" style={{ '--progress': `${progress * 100}%` }}><div><span role="timer">{formatTime(timer.remaining)}</span><small>{timer.mode === 'focus' ? 'Focus' : 'Break'}</small></div></div>
-        <p role="status">{running ? 'Session in progress' : timer.remaining < total ? 'Paused' : timer.finished ? `Ready for ${timer.mode === 'focus' ? 'focus' : 'a break'}` : 'Ready to start'}</p>
-        <div className="study-timer-controls">
-          <button type="button" className="study-primary" onClick={running ? () => dispatch({ type: 'pause', now: Date.now() }) : start}>{running ? 'Pause' : timer.remaining < total ? 'Resume' : 'Start'}</button>
-          <button type="button" onClick={() => dispatch({ type: 'reset' })}>Reset</button>
+      </div>
+      <div className="study-timer-layout">
+        <div className={`settings-card study-timer-main${isFocus ? '' : ' study-timer-main--break'}`}>
+          <div className="study-timer-modes" role="group" aria-label="Session type">
+            {['focus', 'break'].map(mode => (
+              <button key={mode} type="button" aria-pressed={timer.mode === mode} disabled={running} onClick={() => dispatch({ type: 'mode', mode })}>
+                {mode === 'focus' ? 'Focus session' : 'Short break'}
+              </button>
+            ))}
+          </div>
+          <div className="study-timer-ring">
+            <svg viewBox="0 0 200 200" aria-hidden="true">
+              <circle className="study-timer-track" cx="100" cy="100" r="92" />
+              {progress > 0 && <circle className="study-timer-progress" cx="100" cy="100" r="92" pathLength="100" strokeDasharray={`${progress * 100} 100`} />}
+            </svg>
+            <div>
+              <span className="study-timer-time" role="timer">{formatTime(timer.remaining)}</span>
+              <p className="study-timer-status" role="status">{status}</p>
+            </div>
+          </div>
+          <div className="study-timer-actions">
+            <button type="button" className="settings-button settings-button--primary" onClick={running ? () => dispatch({ type: 'pause', now: Date.now() }) : start}>{running ? 'Pause' : paused ? 'Resume' : 'Start'}</button>
+            <button type="button" className="settings-button" onClick={() => dispatch({ type: 'reset' })}>Reset</button>
+          </div>
         </div>
-        <p>Completed study sessions: <strong>{timer.completed}</strong></p>
-        <form onSubmit={e => { e.preventDefault(); dispatch({ type: 'settings', focus: Number(focus), rest: Number(rest) }); }}>
-          <label>Focus minutes<input type="number" min="1" max="120" required value={focus} disabled={running} onChange={e => setFocus(e.target.value)} /></label>
-          <label>Break minutes<input type="number" min="1" max="120" required value={rest} disabled={running} onChange={e => setRest(e.target.value)} /></label>
-          <button type="submit" disabled={running}>Apply durations</button>
-        </form>
-        <label className="study-sound"><input type="checkbox" checked={sound} onChange={e => setSound(e.target.checked)} /> Completion sound</label>
+        <div className="study-timer-side">
+          <div className="settings-card study-timer-count">
+            <strong>{timer.completed}</strong>
+            <span>Completed study sessions</span>
+          </div>
+          <div className="settings-card">
+            <h2>Timer settings</h2>
+            <form onSubmit={e => { e.preventDefault(); dispatch({ type: 'settings', focus: Number(focus), rest: Number(rest) }); }}>
+              <label>Focus minutes<input type="number" min="1" max="120" required value={focus} disabled={running} onChange={e => setFocus(e.target.value)} /></label>
+              <label>Break minutes<input type="number" min="1" max="120" required value={rest} disabled={running} onChange={e => setRest(e.target.value)} /></label>
+              <button type="submit" className="settings-button" disabled={running}>Apply durations</button>
+            </form>
+            <div className="settings-row study-timer-sound">
+              <strong>Completion sound</strong>
+              <label className="settings-switch">
+                <input type="checkbox" checked={sound} onChange={e => setSound(e.target.checked)} />
+                <span aria-hidden="true" />
+                <span className="sr-only">Completion sound</span>
+              </label>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
   );

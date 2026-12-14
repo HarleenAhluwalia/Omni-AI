@@ -1,13 +1,211 @@
-.study-timer { max-width: 760px; margin: 24px auto; padding: 0 16px; }
-.study-timer-card { --timer-surface: #fff; --timer-track: #e8e5f2; background: var(--timer-surface); border: 1px solid #aaa5bb; border-radius: 16px; padding: 24px; text-align: center; }
-.dark-mode .study-timer-card { --timer-surface: #252334; --timer-track: #454258; color: #f5f3ff; }
-.study-timer-controls, .study-timer form { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; align-items: end; }
-.study-timer button { font: inherit; padding: 10px 16px; border: 1px solid #8b82b9; border-radius: 8px; background: var(--timer-surface); color: inherit; cursor: pointer; }
-.study-timer button[aria-pressed='true'], .study-timer .study-primary { background: #6254c4; color: white; }
-.study-timer button:disabled { opacity: .55; cursor: not-allowed; }
-.study-timer-ring { width: min(230px, 100%); aspect-ratio: 1; margin: 24px auto; border-radius: 50%; background: conic-gradient(#7267d9 var(--progress), var(--timer-track) 0); display: grid; place-items: center; }
-.study-timer-ring > div { width: 90%; aspect-ratio: 1; border-radius: 50%; background: var(--timer-surface); display: flex; flex-direction: column; justify-content: center; }
-.study-timer-ring span { font-size: clamp(32px, 7vw, 48px); font-variant-numeric: tabular-nums; font-weight: bold; }
-.study-timer form label { display: grid; gap: 6px; text-align: left; }
-.study-timer input[type='number'] { width: 110px; padding: 9px; border: 1px solid #8b82b9; border-radius: 6px; background: var(--timer-surface); color: inherit; }
-.study-sound { display: inline-flex; align-items: center; gap: 8px; margin-top: 20px; }
+/* Colors, cards, buttons and the switch come from AppUI.css. */
+.study-timer {
+  max-width: 980px;
+  margin: 0 auto;
+}
+
+.study-timer .calendar-header h1 {
+  margin: 0;
+}
+
+.study-timer .calendar-header p {
+  margin-top: 6px;
+  font-size: 14px;
+}
+
+.study-timer-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 18px;
+  align-items: start;
+  margin-top: 18px;
+}
+
+.study-timer-side {
+  display: grid;
+  gap: 18px;
+}
+
+/* ---------- timer ---------- */
+.dashboard-page.app-ui .study-timer-main {
+  --timer-tone: var(--ui-accent);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 32px;
+  padding: 32px 22px 36px;
+}
+
+.dashboard-page.app-ui .study-timer-main--break {
+  --timer-tone: #30a46c;
+}
+
+.study-timer-modes {
+  display: inline-flex;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--ui-surface-2);
+}
+
+.dashboard-page.app-ui .study-timer-modes button {
+  padding: 8px 18px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ui-muted);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.dashboard-page.app-ui .study-timer-modes button[aria-pressed="true"] {
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16);
+}
+
+.dashboard-page.app-ui .study-timer-modes button:disabled {
+  cursor: not-allowed;
+}
+
+.study-timer-ring {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: min(290px, 100%);
+  aspect-ratio: 1;
+  text-align: center;
+}
+
+.study-timer-ring svg {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+}
+
+.study-timer-ring circle {
+  fill: none;
+  stroke-width: 8;
+}
+
+.study-timer-track {
+  stroke: var(--ui-surface-2);
+}
+
+.study-timer-progress {
+  stroke: var(--timer-tone);
+  stroke-linecap: round;
+}
+
+.dashboard-page.app-ui .study-timer-time {
+  color: var(--ui-text);
+  font-size: clamp(48px, 12vw, 68px);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -2px;
+  line-height: 1.1;
+}
+
+.dashboard-page.app-ui .study-timer-status {
+  margin-top: 6px;
+  color: var(--ui-muted);
+  font-size: 14px;
+}
+
+.study-timer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.dashboard-page.app-ui .study-timer-actions .settings-button {
+  min-width: 96px;
+  padding: 12px 22px;
+  font-size: 15px;
+}
+
+.dashboard-page.app-ui .study-timer-actions .settings-button--primary {
+  min-width: 140px;
+}
+
+/* ---------- side column ---------- */
+.dashboard-page.app-ui .study-timer-count {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.dashboard-page.app-ui .study-timer-count strong {
+  color: var(--ui-text);
+  font-size: 32px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.dashboard-page.app-ui .study-timer-count span {
+  color: var(--ui-muted);
+  font-size: 13.5px;
+}
+
+.study-timer form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px 12px;
+}
+
+.study-timer form .settings-button {
+  grid-column: 1 / -1;
+}
+
+.dashboard-page.app-ui .study-timer form label {
+  display: grid;
+  gap: 6px;
+  color: var(--ui-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.dashboard-page.app-ui .study-timer input[type="number"] {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: 10px;
+  background: var(--ui-surface-2);
+  color: var(--ui-text);
+  font: inherit;
+  font-size: 15px;
+}
+
+.study-timer input[type="number"]:disabled {
+  opacity: 0.5;
+}
+
+.dashboard-page.app-ui .study-timer-sound {
+  margin-top: 18px;
+  padding-bottom: 0;
+}
+
+@media (max-width: 1020px) {
+  .study-timer-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 700px) {
+  .study-timer .calendar-header h1 {
+    line-height: 1.15;
+  }
+
+  .dashboard-page.app-ui .study-timer-main {
+    gap: 24px;
+    padding: 20px 14px 24px;
+  }
+
+  .dashboard-page.app-ui .study-timer-modes button {
+    padding: 8px 10px;
+    font-size: 13px;
+  }
+}
