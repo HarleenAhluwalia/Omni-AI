@@ -74,6 +74,8 @@ function Dashboard() {
   const [newTaskDate, setNewTaskDate] = useState("");
   const [tasks, setTasks] = useState([]);
   const [taskRefreshKey, setTaskRefreshKey] = useState(0);
+  // bumped when a task is completed or deleted from the dashboard list, so the summaries recount
+  const [summaryRefreshKey, setSummaryRefreshKey] = useState(0);
 
   const [chatInput, setChatInput] = useState("");
   const [availableMinutes, setAvailableMinutes] = useState(120);
@@ -929,18 +931,19 @@ function Dashboard() {
                   setTasks={setTasks}
                   onEditTask={openEditTaskModal}
                   refreshKey={taskRefreshKey}
+                  onTasksChanged={() => setSummaryRefreshKey((key) => key + 1)}
                 />
               </section>
 
               <section className="summary-column">
                 <DailySummary
                   onEditTask={openEditTaskModal}
-                  refreshKey={taskRefreshKey}
+                  refreshKey={taskRefreshKey + summaryRefreshKey}
                 />
 
                 <WeeklySummary
                   onEditTask={openEditTaskModal}
-                  refreshKey={taskRefreshKey}
+                  refreshKey={taskRefreshKey + summaryRefreshKey}
                 />
               </section>
             </div>

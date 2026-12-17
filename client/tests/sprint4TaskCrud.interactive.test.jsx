@@ -251,6 +251,27 @@ describe("SCRUM-383: interactive Task List CRUD", () => {
     );
   });
 
+  it("tells the dashboard to recount the summaries after Complete and Delete", async () => {
+    const onTasksChanged = vi.fn();
+    const Wrapper = () => {
+      const [tasks, setTasks] = React.useState([]);
+      return <TaskList tasks={tasks} setTasks={setTasks} onTasksChanged={onTasksChanged} />;
+    };
+    fetch
+      .mockResolvedValueOnce(response({ data: [task] }))
+      .mockResolvedValueOnce(response({ data: { ...task, completion_status: "completed" } }))
+      .mockResolvedValueOnce(response({ data: task }));
+
+    render(<Wrapper />);
+    await screen.findByText("Study for midterm");
+
+    fireEvent.click(screen.getByRole("button", { name: "Complete" }));
+    await waitFor(() => expect(onTasksChanged).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(onTasksChanged).toHaveBeenCalledTimes(2));
+  });
+
   it("preserves a task when deletion fails", async () => {
     fetch
       .mockResolvedValueOnce(response({ data: [task] }))
