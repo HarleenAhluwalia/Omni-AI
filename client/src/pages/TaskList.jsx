@@ -13,6 +13,7 @@ function TaskList({
   setTasks,
   onEditTask,
   refreshKey = 0,
+  onTasksChanged,
 }) {
   const { token } = useAuth();
 
@@ -122,6 +123,7 @@ function TaskList({
       );
 
       setMessage("Task deleted successfully.");
+      onTasksChanged?.();
     } catch (error) {
       console.error("Delete Task failed:", error);
 
@@ -173,6 +175,7 @@ function TaskList({
           ? "Task marked complete."
           : "Task marked incomplete."
       );
+      onTasksChanged?.();
     } catch (error) {
       console.error("Complete Task failed:", error);
 
